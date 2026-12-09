@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>美客多ERP系统</title>
   <link rel="stylesheet" href="./styles.css?v=202605110001" />
-  <link rel="stylesheet" href="./erp.css" />
+  <link rel="stylesheet" href="./erp.css?v=20261209" />
 </head>
 <body>
   <div class="shell">
@@ -56,6 +56,15 @@
               <button class="nav-btn" data-view="alerts">
                 <span class="nav-icon">&#9888;</span> 延误预警
               </button>
+            </div>
+          </div>
+          <div class="nav-group" data-group="products">
+            <button class="nav-group-toggle" type="button" data-group="products">
+              <span class="nav-group-arrow">&#9656;</span>
+              <span class="nav-group-text">产品管理</span>
+            </button>
+            <div class="nav-group-items collapsed">
+              <button class="nav-btn" type="button" data-view="products">产品信息表</button>
             </div>
           </div>
           <div class="nav-group" data-group="store">
@@ -142,6 +151,85 @@
             </div>
           </div>
         </header>
+
+        <section id="products" class="view logistics-module" aria-labelledby="view-title">
+          <div class="panel">
+            <div class="product-toolbar">
+              <input id="product-search" type="search" aria-label="搜索产品" placeholder="搜索 SKU、品名或海关编码" />
+              <div class="product-actions">
+                <button id="product-add" type="button" class="ghost-btn">新增产品</button>
+                <button id="declaration-open" type="button" class="primary-btn" disabled>生成报关单</button>
+              </div>
+            </div>
+            <div class="product-summary">
+              <span id="product-count" aria-live="polite"></span>
+              <span>产品档案保存在当前浏览器</span>
+            </div>
+            <p id="product-status" class="product-error" role="alert" hidden></p>
+            <div class="table-wrap">
+              <table class="product-table" aria-label="产品信息表">
+                <thead>
+                  <tr>
+                    <th scope="col"><input id="product-select-all" type="checkbox" aria-label="勾选当前搜索结果" /></th>
+                    <th scope="col">SKU</th>
+                    <th scope="col">品名</th>
+                    <th scope="col">材质</th>
+                    <th scope="col">海关编码</th>
+                    <th scope="col">装箱数量（件/箱）</th>
+                    <th scope="col">箱子尺寸（长 × 宽 × 高，厘米）</th>
+                    <th scope="col">操作</th>
+                  </tr>
+                </thead>
+                <tbody id="product-rows"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <dialog id="product-dialog" class="product-dialog" aria-labelledby="product-dialog-title">
+          <form id="product-form">
+            <h3 id="product-dialog-title">新增产品</h3>
+            <div class="product-fields">
+              <label>SKU<input name="sku" maxlength="80" required autofocus /></label>
+              <label>中文品名<input name="name" maxlength="120" required /></label>
+              <label>英文品名（选填）<input name="englishName" maxlength="120" /></label>
+              <label>材质<input name="material" maxlength="120" required /></label>
+              <label>海关编码<input name="hsCode" inputmode="numeric" pattern="[0-9]+" maxlength="20" title="请输入数字，前导零会保留" required /></label>
+              <label>装箱数量（件/箱）<input name="unitsPerCarton" type="number" min="1" max="9999999" step="1" required /></label>
+            </div>
+            <fieldset class="product-dimensions">
+              <legend>箱子尺寸（厘米）</legend>
+              <div class="product-fields">
+                <label>长<input name="lengthCm" type="number" min="0.01" max="100000" step="0.01" required /></label>
+                <label>宽<input name="widthCm" type="number" min="0.01" max="100000" step="0.01" required /></label>
+                <label>高<input name="heightCm" type="number" min="0.01" max="100000" step="0.01" required /></label>
+              </div>
+            </fieldset>
+            <p id="product-form-error" class="product-error" role="alert" hidden></p>
+            <div class="product-actions dialog-actions">
+              <button type="button" class="ghost-btn" data-close-dialog>取消</button>
+              <button type="submit" class="primary-btn">保存产品</button>
+            </div>
+          </form>
+        </dialog>
+
+        <dialog id="declaration-dialog" class="product-dialog" aria-labelledby="declaration-title">
+          <form id="declaration-form">
+            <h3 id="declaration-title">生成货代报关单</h3>
+            <p>为每个 SKU 填写本次发货箱数。多选时下载 ZIP，每个 SKU 一份 Excel。</p>
+            <div class="table-wrap">
+              <table class="declaration-table" aria-label="报关箱数">
+                <thead><tr><th scope="col">SKU</th><th scope="col">件/箱</th><th scope="col">箱数</th><th scope="col">总件数</th></tr></thead>
+                <tbody id="declaration-rows"></tbody>
+              </table>
+            </div>
+            <p id="declaration-error" class="product-error" role="alert" hidden></p>
+            <div class="product-actions dialog-actions">
+              <button type="button" class="ghost-btn" data-close-dialog>取消</button>
+              <button type="submit" class="primary-btn">生成并下载</button>
+            </div>
+          </form>
+        </dialog>
 
         <!-- ═══ 物流模块 ═══ -->
         <section id="dashboard" class="view logistics-module active">
@@ -420,7 +508,10 @@
   <!-- 物流系统JS（不修改）-->
   <script src="./app.js?v=202605110001"></script>
   <!-- 统一适配层 -->
-  <script src="./erp.js?v=2026051904"></script>
+  <script src="./erp.js?v=20261209"></script>
+  <script src="./vendor/xlsx-0.20.3.mini.min.js" defer></script>
+  <script src="./vendor/fflate-0.8.3.umd.js" defer></script>
+  <script src="./product-catalog.js?v=20261209" defer></script>
   <!-- 单品广告诊断（ad_records）独立渲染 -->
   <script>
   (function() {

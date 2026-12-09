@@ -11,6 +11,64 @@
   --ad-gradient: linear-gradient(135deg, #7c3aed, #2563eb);
 }
 
+/* ── 产品信息表和报关单 ───────────────────────────────── */
+.product-toolbar,
+.product-summary,
+.product-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.product-toolbar,
+.product-summary {
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.product-toolbar input { width: min(100%, 330px); }
+.search-box[hidden] + .header-right { margin-left: auto; }
+.product-summary { color: var(--muted); font-size: 13px; }
+.product-table { min-width: 830px; }
+.product-table th { white-space: nowrap; }
+.product-table td { vertical-align: middle; overflow-wrap: anywhere; }
+.product-table input[type="checkbox"] { margin: 0; }
+.product-table .product-empty { text-align: center; color: var(--muted); padding: 30px; }
+.product-actions button:disabled { opacity: .55; cursor: not-allowed; }
+.product-error { color: var(--danger, #b91c1c); margin: 12px 0; }
+
+.product-dialog {
+  width: min(660px, calc(100% - 28px));
+  max-height: calc(100% - 28px);
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--ink);
+  box-shadow: 0 20px 64px rgb(15 23 42 / 25%);
+}
+
+.product-dialog::backdrop { background: rgb(15 23 42 / 45%); }
+.product-dialog h3 { margin: 0 0 14px; }
+.product-dialog p { line-height: 1.5; }
+.product-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.product-fields input { min-width: 0; width: 100%; }
+.product-dimensions { margin: 16px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.product-dimensions .product-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.product-dialog .dialog-actions { justify-content: flex-end; margin-top: 18px; }
+.declaration-table { min-width: 400px; }
+.declaration-table td { vertical-align: middle; overflow-wrap: anywhere; }
+.declaration-table input { min-width: 90px; width: 100%; }
+
+@media (max-width: 520px) {
+  .product-dialog { padding: 16px; }
+  .product-fields { grid-template-columns: minmax(0, 1fr); }
+  .declaration-table { min-width: 0; table-layout: fixed; }
+  .declaration-table :is(th, td) { padding-inline: 7px; }
+  .declaration-table th:nth-child(3) { width: 30%; }
+  .declaration-table input { min-width: 0; padding-inline: 6px; }
+}
+
 /* ── 广告模块容器 ─────────────────────────────────────── */
 .ad-module {
   display: none;
