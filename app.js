@@ -454,7 +454,7 @@ function showDeclarationItems(items = []) {
   panel.hidden = !items.length;
   const rows = items.map((item) => {
     const row = document.createElement("tr");
-    for (const value of [item.sku, item.name, item.cartons, item.unitsPerCarton, item.quantity]) {
+    for (const value of [item.sku, item.name, item.cartons, item.unitsPerCarton, item.quantity, item.orderNo || "—"]) {
       row.insertCell().textContent = value;
     }
     return row;
