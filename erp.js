@@ -27,7 +27,6 @@
     'costs': '头程费用核算',
     'providers': '服务商表现分析',
     'alerts': '延误预警',
-    'products': '产品信息表',
   };
 
   const adTitles = {
@@ -44,7 +43,6 @@
     'costs': '费用核算',
     'providers': '服务商',
     'alerts': '预警中心',
-    'products': '产品管理',
   };
 
   /* ═══════════════════════════════════════════════════════
@@ -57,7 +55,7 @@
      一级菜单折叠
      ═══════════════════════════════════════════════════════ */
   function initMenuGroups() {
-    $$('.nav-group-toggle').forEach(toggle => {
+    $$('button.nav-group-toggle').forEach(toggle => {
       toggle.addEventListener('click', () => {
         const groupName = toggle.dataset.group;
         const items = toggle.nextElementSibling;
@@ -69,9 +67,6 @@
           switchView('ad-dashboard');
         } else if (groupName === 'logistics') {
           switchView('dashboard');
-        } else if (groupName === 'products') {
-          switchView('products');
-          return;
         } else if (groupName === 'store') {
           // 店铺管理：点分组标题直接进入店铺看板（无需再点子项）
           window.location.href = './store.html';
@@ -100,7 +95,6 @@
      ═══════════════════════════════════════════════════════ */
   function switchView(viewId) {
     const isAdView = viewId.startsWith('ad-');
-    const isProductView = viewId === 'products';
     const adModule = $('#ad-module');
     const logFilters = $('#logistics-filters');
     const adFilters = $('#ad-filters');
@@ -108,11 +102,9 @@
     const sidebar = document.querySelector('.sidebar');
 
     state.currentView = viewId;
-    const globalSearch = $('.search-box');
-    if (globalSearch) globalSearch.hidden = isProductView;
 
     // 展开对应的一级菜单分组
-    expandMenuGroup(isAdView ? 'ads' : isProductView ? 'products' : 'logistics');
+    expandMenuGroup(isAdView ? 'ads' : 'logistics');
 
     // 切换模块
     if (isAdView && state.currentModule !== 'ads') {
@@ -196,7 +188,6 @@
     }
 
     if (!isAdView) {
-      if (logFilters) logFilters.style.display = isProductView ? 'none' : '';
       // 物流 view 切换（不调用 app.js 的 switchView，因为它会影响广告 view）
       $$('.logistics-module').forEach(v => v.classList.remove('active'));
       const target = $(`#${viewId}`);
@@ -213,7 +204,7 @@
       }
 
       // 触发物流系统的 renderAll
-      if (!isProductView && typeof renderAll === 'function') renderAll();
+      if (typeof renderAll === 'function') renderAll();
     }
 
     // 导航按钮激活
@@ -391,9 +382,7 @@
     refreshBtn.parentNode.replaceChild(newBtn, refreshBtn);
 
     newBtn.addEventListener('click', () => {
-      if (state.currentView === 'products') {
-        window.dispatchEvent(new Event('erp:refresh-products'));
-      } else if (state.currentModule === 'ads' && window._adApp) {
+      if (state.currentModule === 'ads' && window._adApp) {
         showToast('正在刷新广告数据...');
         (window._adApp.loadEverything || window._adApp.loadAllData).call(window._adApp).then(() => {
           window._adApp.renderCurrentView();
@@ -477,6 +466,13 @@
     const adModule = $('#ad-module');
     if (adModule) adModule.classList.remove('active');
     $$('#ad-module > .view').forEach(v => v.classList.remove('active'));
+
+    const shipmentId = new URLSearchParams(window.location.search).get('shipment');
+    const linkedShipment = shipmentId && rawShipments().find((row) => row.id === shipmentId && row.declarationItems);
+    if (linkedShipment) {
+      fillForm(linkedShipment);
+      switchView('create');
+    }
 
     console.log('[ERP] 统一系统初始化完成');
   }
