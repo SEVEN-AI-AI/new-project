@@ -2,6 +2,8 @@
   'use strict';
 
   const legacyCatalogKey = 'new-project.preview.product-catalog-v1';
+  const carrierDefaultsKey = 'new-project.preview.carrier-defaults-v1';
+  const carrierDeclarations = window.carrierDeclarations;
   const byId = (id) => document.getElementById(id);
   const search = byId('product-search');
   const selectAll = byId('product-select-all');
@@ -14,8 +16,13 @@
   const imagePreview = byId('product-image-preview');
   const thumbnailUrls = [];
   const selectedSkus = new Set();
-  const textFields = ['sku', 'name', 'englishName', 'material', 'hsCode', 'description'];
-  const numberFields = ['unitsPerCarton', 'lengthCm', 'widthCm', 'heightCm'];
+  const textFields = [
+    'sku', 'name', 'englishName', 'material', 'hsCode', 'description', 'materialEn',
+    'purposeZh', 'purposeEn', 'brand', 'model', 'battery', 'magnet', 'liquid', 'powder', 'dangerous',
+  ];
+  const numberFields = [
+    'unitsPerCarton', 'lengthCm', 'widthCm', 'heightCm', 'declaredUnitPrice', 'cartonGrossWeight', 'unitWeight',
+  ];
   let products = [];
   let editingSku = null;
   let editingImage = null;
@@ -23,12 +30,14 @@
   let savingProduct = false;
   let declarationItems = [];
   let linkedShipment = null;
+  let generatingDeclaration = false;
 
   const catalogDatabase = new Promise((resolve, reject) => {
-    const open = indexedDB.open('new-project.preview.product-catalog', 1);
-    open.onupgradeneeded = () => {
-      const records = open.result.createObjectStore('products', { keyPath: 'sku' });
-      const legacy = JSON.parse(localStorage.getItem(legacyCatalogKey) || JSON.stringify([
+    const open = indexedDB.open('new-project.preview.product-catalog', 2);
+    open.onupgradeneeded = (event) => {
+      if (event.oldVersion === 0) {
+        const records = open.result.createObjectStore('products', { keyPath: 'sku' });
+        const legacy = JSON.parse(localStorage.getItem(legacyCatalogKey) || JSON.stringify([
   {
     "sku": "TEST-A",
     "name": "桌面收纳盒（示例）",
@@ -39,7 +48,20 @@
     "lengthCm": 50,
     "widthCm": 40,
     "heightCm": 30,
-    "description": "仅供测试。可编辑描述、上传图片并生成报关单。"
+    "description": "仅供测试。可编辑描述、上传图片并生成报关单。",
+    "materialEn": "Sample material",
+    "purposeZh": "示例收纳",
+    "purposeEn": "Sample storage",
+    "brand": "无",
+    "model": "TEST-MODEL",
+    "declaredUnitPrice": 12.59,
+    "cartonGrossWeight": 15.25,
+    "unitWeight": 0.5,
+    "battery": "否",
+    "magnet": "否",
+    "liquid": "否",
+    "powder": "否",
+    "dangerous": "否"
   },
   {
     "sku": "TEST-B",
@@ -51,21 +73,67 @@
     "lengthCm": 40,
     "widthCm": 35,
     "heightCm": 25,
-    "description": "仅供测试。可与另一个 SKU 一起生成报关单。"
+    "description": "仅供测试。可与另一个 SKU 一起生成报关单。",
+    "materialEn": "Sample material",
+    "purposeZh": "示例收纳",
+    "purposeEn": "Sample storage",
+    "brand": "无",
+    "model": "TEST-MODEL",
+    "declaredUnitPrice": 12.59,
+    "cartonGrossWeight": 15.25,
+    "unitWeight": 0.5,
+    "battery": "否",
+    "magnet": "否",
+    "liquid": "否",
+    "powder": "否",
+    "dangerous": "否"
   }
 ]));
-      for (const product of legacy) {
-        records.add({ ...product, description: product.description ?? '', image: null });
+        for (const product of legacy) {
+          records.add({ ...product, description: product.description ?? '', image: null });
+        }
       }
+      open.result.createObjectStore('declarationSequences');
     };
-    open.onsuccess = () => resolve(open.result);
+    open.onsuccess = () => {
+      open.result.onversionchange = () => open.result.close();
+      resolve(open.result);
+    };
     open.onerror = () => reject(open.error);
+    open.onblocked = () => setMessage('product-status', '请关闭其他仍打开旧版产品页的标签，再刷新此页。');
   });
 
   function setMessage(id, message = '') {
     const element = byId(id);
     element.textContent = message;
     element.hidden = !message;
+  }
+
+  async function allocateOrderNumbers(count) {
+    const dateParts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).formatToParts(new Date());
+    const { year, month, day } = Object.fromEntries(dateParts.map(({ type, value }) => [type, value]));
+    const date = `${year}${month}${day}`;
+    const db = await catalogDatabase;
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction('declarationSequences', 'readwrite');
+      const sequences = transaction.objectStore('declarationSequences');
+      const request = sequences.get(date);
+      let numbers;
+      transaction.oncomplete = () => resolve(numbers);
+      transaction.onabort = () => reject(transaction.error || new Error('无法保存客户订单号。'));
+      request.onsuccess = () => {
+        const last = request.result || 0;
+        if (last + count > 999) {
+          reject(new Error('今天的三位报关流水号已用完。'));
+          transaction.abort();
+          return;
+        }
+        numbers = Array.from({ length: count }, (_, index) => `${date}${String(last + index + 1).padStart(3, '0')}`);
+        sequences.put(last + count, date);
+      };
+    });
   }
 
   async function loadProducts() {
@@ -196,10 +264,11 @@
     editingSku = product?.sku ?? null;
     editingImage = product?.image ?? null;
     productForm.reset();
+    productForm.querySelector('details').open = false;
     byId('product-dialog-title').textContent = product ? '编辑产品' : '新增产品';
     if (product) {
       for (const name of [...textFields, ...numberFields]) {
-        productForm.elements.namedItem(name).value = product[name];
+        productForm.elements.namedItem(name).value = product[name] ?? '';
       }
     }
     showImagePreview(editingImage);
@@ -263,7 +332,10 @@
     const fields = new FormData(productForm);
     const product = {};
     for (const key of textFields) product[key] = fields.get(key).trim();
-    for (const key of numberFields) product[key] = Number(fields.get(key));
+    for (const key of numberFields) {
+      const value = fields.get(key);
+      product[key] = value === '' ? null : Number(value);
+    }
     if (!product.sku || !product.name || !product.material) {
       setMessage('product-form-error', 'SKU、中文品名和材质不能为空。');
       return;
@@ -294,12 +366,14 @@
   });
 
   function openDeclarationForm() {
-    declarationItems = products.filter((product) => selectedSkus.has(product.sku));
+    const productsBySku = new Map(products.map((product) => [product.sku, product]));
+    declarationItems = [...selectedSkus].map((sku) => productsBySku.get(sku)).filter(Boolean);
     if (!declarationItems.length) return;
     declarationForm.reset();
     linkedShipment = null;
     try {
-      const records = declarationShipmentRecords().concat(costRows);
+      const configured = [...carrierDeclarations.carriers.keys()].map((provider) => ({ provider }));
+      const records = declarationShipmentRecords().concat(costRows, configured);
       setShippingOptions('provider', records, '请选择货代');
       setShippingOptions('platform', records);
       declarationForm.elements.platform.value = '美客多';
@@ -331,8 +405,82 @@
       rows.append(row);
     }
     byId('declaration-rows').replaceChildren(rows);
+    renderCarrierFields();
     setMessage('declaration-error');
     declarationDialog.showModal();
+  }
+
+  function carrierDefaults() {
+    try {
+      return JSON.parse(localStorage.getItem(carrierDefaultsKey) || '{}') || {};
+    } catch {
+      return {};
+    }
+  }
+
+  function renderCarrierFields() {
+    const provider = declarationForm.elements.provider.value;
+    const carrier = carrierDeclarations.carriers.get(provider);
+    const panel = byId('carrier-header');
+    const grid = byId('carrier-header-fields');
+    grid.replaceChildren();
+    panel.hidden = !carrier;
+    if (!carrier) return;
+    byId('carrier-header-title').textContent = `${provider}模板资料`;
+    const defaults = carrierDefaults()[carrier.id] || {};
+    for (const field of carrier.fields) {
+      const label = document.createElement('label');
+      label.textContent = field.label + (field.required ? ' *' : '');
+      if (field.wide) label.className = 'carrier-wide';
+      const dynamicOptions = field.name === 'service';
+      const input = document.createElement(dynamicOptions || field.options ? 'select' : 'input');
+      input.name = `carrier_${field.name}`;
+      input.setAttribute('aria-label', field.label);
+      if (field.required) input.setAttribute('aria-required', 'true');
+      if (input.tagName === 'SELECT') {
+        input.append(new Option(dynamicOptions ? '加载服务类型中…' : '请选择', ''));
+        for (const value of field.options || []) input.append(new Option(value, value));
+      } else {
+        input.maxLength = field.country ? 2 : field.wide ? 500 : 120;
+      }
+      input.value = defaults[field.name] || '';
+      if (dynamicOptions) {
+        carrierDeclarations.loadServices().then((all) => {
+          if (!input.isConnected) return;
+          input.replaceChildren(new Option('请选择服务类型', ''), ...all[carrier.id].map((service) => new Option(service, service)));
+          input.value = defaults.service || '';
+        }).catch((error) => {
+          if (input.isConnected) {
+            input.replaceChildren(new Option('服务类型加载失败', ''));
+            setMessage('declaration-error', error.message);
+          }
+        });
+      }
+      label.append(input);
+      grid.append(label);
+    }
+  }
+
+  function readCarrierHeader(carrier, fields) {
+    const header = {};
+    for (const field of carrier.fields) {
+      const value = fields.get(`carrier_${field.name}`).trim();
+      if (field.required && !value) throw new Error(`请填写${field.label}。`);
+      if (field.country && !/^[A-Z]{2}$/i.test(value)) throw new Error('收件人国家请输入两位字母代码。');
+      header[field.name] = field.country ? value.toUpperCase() : value;
+    }
+    return header;
+  }
+
+  function saveCarrierDefaults(carrier, header) {
+    const all = carrierDefaults();
+    all[carrier.id] = Object.fromEntries(carrier.fields.filter((field) => !field.once)
+      .map((field) => [field.name, header[field.name]]));
+    try {
+      localStorage.setItem(carrierDefaultsKey, JSON.stringify(all));
+    } catch {
+      // 下载可用时，浏览器禁止保存常用资料不影响本次导出。
+    }
   }
 
   function declarationShipmentRecords() {
@@ -377,7 +525,7 @@
       provider: shipping.provider,
       trackingNo: shipping.trackingNo,
       platformShipmentNo: '',
-      channel: '',
+      channel: shipping.channel || '',
       shipmentStatus: '在途',
       warehouseDate: '',
       departureDate: '',
@@ -391,8 +539,8 @@
       weight: null,
       fee: null,
       remark: '',
-      declarationItems: items.map(({ sku, name, cartons, unitsPerCarton, quantity }) =>
-        ({ sku, name, cartons, unitsPerCarton, quantity })),
+      declarationItems: items.map(({ sku, name, cartons, unitsPerCarton, quantity, orderNo }) =>
+        ({ sku, name, cartons, unitsPerCarton, quantity, ...(orderNo ? { orderNo } : {}) })),
     };
     writeShipmentRecord(record);
     return record;
@@ -435,8 +583,13 @@
     setTimeout(() => URL.revokeObjectURL(url), 30000);
   }
 
-  declarationForm.addEventListener('submit', (event) => {
+  declarationDialog.addEventListener('cancel', (event) => {
+    if (generatingDeclaration) event.preventDefault();
+  });
+
+  declarationForm.addEventListener('submit', async (event) => {
     event.preventDefault();
+    if (generatingDeclaration) return;
     const xlsx = window.XLSX;
     if (!xlsx || (declarationItems.length > 1 && !window.fflate)) {
       setMessage('declaration-error', '报关单导出组件未加载，请刷新页面后重试。');
@@ -448,6 +601,7 @@
       platform: fields.get('platform'),
       trackingNo: fields.get('trackingNo').trim(),
     };
+    const carrier = carrierDeclarations.carriers.get(shipping.provider);
     const createShipment = event.submitter?.value === 'create-shipment';
     if (createShipment && !shipping.provider) {
       setMessage('declaration-error', '请先选择货代，再创建货件。');
@@ -460,16 +614,44 @@
       cartons: cartonCounts[index],
       quantity: cartonCounts[index] * product.unitsPerCarton,
     }));
-    let archive;
+    const buttons = declarationForm.querySelectorAll('button');
+    generatingDeclaration = true;
+    buttons.forEach((button) => { button.disabled = true; });
     try {
-      const files = items.map((product) => {
+      if (createShipment && !linkedShipment && shipping.trackingNo
+        && declarationShipmentRecords().some((row) => row.trackingNo?.toLowerCase() === shipping.trackingNo.toLowerCase())) {
+        throw new Error('该物流商单号已有货件，请核对单号，或选择仅下载报关单。');
+      }
+      let template;
+      let header;
+      if (carrier) {
+        const incomplete = items.map((product) => ({
+          sku: product.sku,
+          fields: carrier.required.filter(([key]) => !product[key]).map(([, label]) => label),
+        })).filter(({ fields }) => fields.length);
+        if (incomplete.length) throw new Error(incomplete.map(({ sku, fields }) =>
+          `SKU ${sku} 请补充：${fields.join('、')}`).join('。'));
+        if (items.reduce((sum, item) => sum + item.cartons, 0) > 5000) {
+          throw new Error('本次超过 5000 箱，请分批下载。');
+        }
+        header = readCarrierHeader(carrier, fields);
+        shipping.channel = header.service;
+        template = await carrierDeclarations.loadTemplate(carrier);
+        const orderNumbers = await allocateOrderNumbers(items.length);
+        items.forEach((item, index) => { item.orderNo = orderNumbers[index]; });
+      }
+      const files = [];
+      for (const product of items) {
         const sku = Array.from(product.sku).slice(0, 64).join('')
           .replace(/[\\/:*?"<>|\x00-\x1F]/g, '_').replace(/[. ]+$/, '');
-        return {
-          name: `货代报关单-${sku || 'SKU'}.xlsx`,
-          content: declarationWorkbook(xlsx, product, shipping),
-        };
-      });
+        files.push({
+          name: carrier ? `${shipping.provider}-${product.orderNo}-${sku || 'SKU'}.xlsx` : `货代报关单-${sku || 'SKU'}.xlsx`,
+          content: carrier
+            ? await carrierDeclarations.buildWorkbook(carrier, template, product, header)
+            : declarationWorkbook(xlsx, product, shipping),
+        });
+      }
+      let archive;
       if (files.length === 1) {
         archive = { ...files[0], type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
       } else {
@@ -480,26 +662,19 @@
         archive = {
           content: window.fflate.zipSync(zipEntries, { level: 0 }),
           type: 'application/zip',
-          name: '货代报关单-分SKU.zip',
+          name: carrier ? `${shipping.provider}-报关单-${items[0].orderNo}.zip` : '货代报关单-分SKU.zip',
         };
       }
-    } catch {
-      setMessage('declaration-error', '生成报关单失败，请重试。已输入的箱数仍保留。');
-      return;
-    }
-    if (createShipment && !linkedShipment) {
-      try {
-        linkedShipment = createDeclarationShipment(items, shipping);
-      } catch (error) {
-        setMessage('declaration-error', error instanceof DOMException ? '货件未保存，请检查浏览器站点存储。' : error.message);
-        return;
-      }
-    }
-    try {
+      if (createShipment && !linkedShipment) linkedShipment = createDeclarationShipment(items, shipping);
       download(archive.content, archive.type, archive.name);
-    } catch {
-      setMessage('declaration-error', linkedShipment ? '货件已创建，下载失败，请重试下载。' : '下载失败，请重试。');
+      if (carrier) saveCarrierDefaults(carrier, header);
+    } catch (error) {
+      const message = error instanceof DOMException ? '无法生成报关单，请检查浏览器站点存储后重试。' : error.message;
+      setMessage('declaration-error', linkedShipment ? `货件已创建。${message}` : message);
       return;
+    } finally {
+      generatingDeclaration = false;
+      buttons.forEach((button) => { button.disabled = false; });
     }
     declarationDialog.close();
     const message = `已生成 ${items.length} 份报关单${linkedShipment ? '并创建 1 个货件' : ''}。`;
@@ -519,6 +694,7 @@
   byId('product-add').addEventListener('click', () => openProductForm());
   openDeclarationButton.addEventListener('click', openDeclarationForm);
   declarationForm.addEventListener('input', () => setMessage('declaration-error'));
+  declarationForm.elements.provider.addEventListener('change', renderCarrierFields);
   document.querySelectorAll('.product-dialog [data-close-dialog]').forEach((button) => {
     button.addEventListener('click', () => button.closest('dialog').close());
   });
