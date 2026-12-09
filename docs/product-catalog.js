@@ -202,6 +202,18 @@
     byId('product-count').textContent = `共 ${products.length} 个产品，已选 ${selectedSkus.size} 个 SKU`;
   }
 
+  function productCell(row, values) {
+    const cell = row.insertCell();
+    const present = values.filter((value) => value != null && value !== '');
+    for (const [index, value] of present.entries()) {
+      const line = document.createElement('div');
+      if (index) line.className = 'product-cell-secondary';
+      line.textContent = value;
+      cell.append(line);
+    }
+    if (!present.length) cell.textContent = '—';
+  }
+
   function renderProducts() {
     const visible = visibleProducts();
     const rows = document.createDocumentFragment();
@@ -230,15 +242,21 @@
         imageCell.textContent = '—';
       }
       row.insertCell().textContent = product.sku;
-      row.insertCell().textContent = product.name;
-      const description = document.createElement('div');
-      description.className = 'product-description';
-      description.textContent = product.description || '—';
-      row.insertCell().append(description);
-      const size = [product.lengthCm, product.widthCm, product.heightCm].join(' × ');
-      for (const value of [product.material, product.hsCode, product.unitsPerCarton, size]) {
-        row.insertCell().textContent = value;
-      }
+      productCell(row, [product.name, product.englishName, product.description]);
+      productCell(row, [product.material, product.materialEn]);
+      productCell(row, [product.purposeZh, product.purposeEn]);
+      productCell(row, [product.brand, product.model]);
+      productCell(row, [product.hsCode]);
+      productCell(row, [product.declaredUnitPrice]);
+      productCell(row, [
+        `${product.unitsPerCarton} 件/箱`,
+        `${[product.lengthCm, product.widthCm, product.heightCm].join(' × ')} cm`,
+        product.cartonGrossWeight && `单箱毛重 ${product.cartonGrossWeight} kg`,
+        product.unitWeight && `单件 ${product.unitWeight} kg`,
+      ]);
+      productCell(row, [
+        ['battery', '带电'], ['magnet', '带磁'], ['liquid', '液体'], ['powder', '粉末'], ['dangerous', '危险品'],
+      ].filter(([key]) => product[key]).map(([key, label]) => `${label}：${product[key]}`));
       const edit = document.createElement('button');
       edit.type = 'button';
       edit.className = 'ghost-btn';
@@ -251,7 +269,7 @@
     if (!visible.length) {
       const row = document.createElement('tr');
       const cell = row.insertCell();
-      cell.colSpan = 10;
+      cell.colSpan = byId('product-select-all').closest('tr').cells.length;
       cell.className = 'product-empty';
       cell.textContent = products.length ? '没有匹配的产品' : '暂无产品，点击「新增产品」录入第一条档案。';
       rows.append(row);
@@ -264,7 +282,6 @@
     editingSku = product?.sku ?? null;
     editingImage = product?.image ?? null;
     productForm.reset();
-    productForm.querySelector('details').open = false;
     byId('product-dialog-title').textContent = product ? '编辑产品' : '新增产品';
     if (product) {
       for (const name of [...textFields, ...numberFields]) {
@@ -373,8 +390,8 @@
     linkedShipment = null;
     try {
       const configured = [...carrierDeclarations.carriers.keys()].map((provider) => ({ provider }));
-      const records = declarationShipmentRecords().concat(costRows, configured);
-      setShippingOptions('provider', records, '请选择货代');
+      const records = declarationShipmentRecords().concat(costRows);
+      setShippingOptions('provider', configured, '请选择货代');
       setShippingOptions('platform', records);
       declarationForm.elements.platform.value = '美客多';
     } catch {
@@ -426,7 +443,7 @@
     grid.replaceChildren();
     panel.hidden = !carrier;
     if (!carrier) return;
-    byId('carrier-header-title').textContent = `${provider}模板资料`;
+    byId('carrier-header-title').textContent = `${provider} · 本票寄送信息`;
     const defaults = carrierDefaults()[carrier.id] || {};
     for (const field of carrier.fields) {
       const label = document.createElement('label');
@@ -546,32 +563,6 @@
     return record;
   }
 
-  function declarationWorkbook(xlsx, product, shipping) {
-    const sheet = xlsx.utils.aoa_to_sheet([
-      ['货代报关单'],
-      ['项目', '内容'],
-      ['SKU', product.sku],
-      ['中文品名', product.name],
-      ['英文品名', product.englishName],
-      ['材质', product.material],
-      ['海关编码', product.hsCode],
-      ['装箱数量（件/箱）', product.unitsPerCarton],
-      ['箱长（厘米）', product.lengthCm],
-      ['箱宽（厘米）', product.widthCm],
-      ['箱高（厘米）', product.heightCm],
-      ['发货箱数', product.cartons],
-      ['总件数', product.quantity],
-      ['产品描述', product.description],
-      ['货代', shipping.provider],
-      ['物流商单号', shipping.trackingNo],
-    ]);
-    sheet['!cols'] = [{ wch: 25 }, { wch: 52 }];
-    sheet['!merges'] = [xlsx.utils.decode_range('A1:B1')];
-    const workbook = xlsx.utils.book_new();
-    xlsx.utils.book_append_sheet(workbook, sheet, '货代报关单');
-    return xlsx.write(workbook, { bookType: 'xlsx', type: 'array', compression: true });
-  }
-
   function download(content, type, filename) {
     const link = document.createElement('a');
     const url = URL.createObjectURL(new Blob([content], { type }));
@@ -590,8 +581,7 @@
   declarationForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (generatingDeclaration) return;
-    const xlsx = window.XLSX;
-    if (!xlsx || (declarationItems.length > 1 && !window.fflate)) {
+    if (!window.fflate) {
       setMessage('declaration-error', '报关单导出组件未加载，请刷新页面后重试。');
       return;
     }
@@ -603,8 +593,8 @@
     };
     const carrier = carrierDeclarations.carriers.get(shipping.provider);
     const createShipment = event.submitter?.value === 'create-shipment';
-    if (createShipment && !shipping.provider) {
-      setMessage('declaration-error', '请先选择货代，再创建货件。');
+    if (!carrier) {
+      setMessage('declaration-error', '请先选择商达或铁盒子，系统会使用对应的原始模板。');
       declarationForm.elements.provider.focus();
       return;
     }
@@ -622,33 +612,27 @@
         && declarationShipmentRecords().some((row) => row.trackingNo?.toLowerCase() === shipping.trackingNo.toLowerCase())) {
         throw new Error('该物流商单号已有货件，请核对单号，或选择仅下载报关单。');
       }
-      let template;
-      let header;
-      if (carrier) {
-        const incomplete = items.map((product) => ({
-          sku: product.sku,
-          fields: carrier.required.filter(([key]) => !product[key]).map(([, label]) => label),
-        })).filter(({ fields }) => fields.length);
-        if (incomplete.length) throw new Error(incomplete.map(({ sku, fields }) =>
-          `SKU ${sku} 请补充：${fields.join('、')}`).join('。'));
-        if (items.reduce((sum, item) => sum + item.cartons, 0) > 5000) {
-          throw new Error('本次超过 5000 箱，请分批下载。');
-        }
-        header = readCarrierHeader(carrier, fields);
-        shipping.channel = header.service;
-        template = await carrierDeclarations.loadTemplate(carrier);
-        const orderNumbers = await allocateOrderNumbers(items.length);
-        items.forEach((item, index) => { item.orderNo = orderNumbers[index]; });
+      const incomplete = items.map((product) => ({
+        sku: product.sku,
+        fields: carrier.required.filter(([key]) => !product[key]).map(([, label]) => label),
+      })).filter(({ fields }) => fields.length);
+      if (incomplete.length) throw new Error(incomplete.map(({ sku, fields }) =>
+        `请在产品信息表编辑 SKU ${sku}，补充：${fields.join('、')}`).join('。'));
+      if (items.reduce((sum, item) => sum + item.cartons, 0) > 5000) {
+        throw new Error('本次超过 5000 箱，请分批下载。');
       }
+      const header = readCarrierHeader(carrier, fields);
+      shipping.channel = header.service;
+      const template = await carrierDeclarations.loadTemplate(carrier);
+      const orderNumbers = await allocateOrderNumbers(items.length);
+      items.forEach((item, index) => { item.orderNo = orderNumbers[index]; });
       const files = [];
       for (const product of items) {
         const sku = Array.from(product.sku).slice(0, 64).join('')
           .replace(/[\\/:*?"<>|\x00-\x1F]/g, '_').replace(/[. ]+$/, '');
         files.push({
-          name: carrier ? `${shipping.provider}-${product.orderNo}-${sku || 'SKU'}.xlsx` : `货代报关单-${sku || 'SKU'}.xlsx`,
-          content: carrier
-            ? await carrierDeclarations.buildWorkbook(carrier, template, product, header)
-            : declarationWorkbook(xlsx, product, shipping),
+          name: `${shipping.provider}-${product.orderNo}-${sku || 'SKU'}.xlsx`,
+          content: await carrierDeclarations.buildWorkbook(carrier, template, product, header),
         });
       }
       let archive;
@@ -662,12 +646,12 @@
         archive = {
           content: window.fflate.zipSync(zipEntries, { level: 0 }),
           type: 'application/zip',
-          name: carrier ? `${shipping.provider}-报关单-${items[0].orderNo}.zip` : '货代报关单-分SKU.zip',
+          name: `${shipping.provider}-报关单-${items[0].orderNo}.zip`,
         };
       }
       if (createShipment && !linkedShipment) linkedShipment = createDeclarationShipment(items, shipping);
       download(archive.content, archive.type, archive.name);
-      if (carrier) saveCarrierDefaults(carrier, header);
+      saveCarrierDefaults(carrier, header);
     } catch (error) {
       const message = error instanceof DOMException ? '无法生成报关单，请检查浏览器站点存储后重试。' : error.message;
       setMessage('declaration-error', linkedShipment ? `货件已创建。${message}` : message);

@@ -48,7 +48,7 @@
       ],
     }],
     ['铁盒子', {
-      id: 'tiehezi', firstRow: 21, pictureColumn: 17, pictureWidth: 105,
+      id: 'tiehezi', firstRow: 21, pictureColumn: 17, pictureWidth: 105, warehouseLookup: true,
       fields: [
         ...sharedFields.map((field) => field.name === 'receiverCompany' ? { ...field, required: true } : field),
         { name: 'warehouseCode', label: 'FBA / 平台仓库代码', required: true },
@@ -125,7 +125,9 @@
     if (!cell) {
       cell = document.createElementNS(sheetNs, 'c');
       cell.setAttribute('r', address);
-      const next = [...row.children].find((child) => child.getAttribute('r') > address);
+      const column = (reference) => Array.from(reference.match(/^[A-Z]+/)[0])
+        .reduce((total, letter) => total * 26 + letter.charCodeAt(0) - 64, 0);
+      const next = [...row.children].find((child) => column(child.getAttribute('r')) > column(address));
       row.insertBefore(cell, next || null);
     }
     cell.replaceChildren();
@@ -156,12 +158,13 @@
     });
   }
 
-  function writePictureParts(parts, document, carrier, cartons, picture) {
+  function writePictureParts(parts, document, carrier, rowHeights, picture) {
     const drawing = document.implementation.createDocument(drawingNs, 'xdr:wsDr');
     drawing.documentElement.setAttributeNS('http://www.w3.org/2000/xmlns/', 'xmlns:a', graphicNs);
     drawing.documentElement.setAttributeNS('http://www.w3.org/2000/xmlns/', 'xmlns:r', officeRelNs);
-    const size = { cx: picture.width * 9525, cy: picture.height * 9525 };
-    for (let i = 0; i < cartons; i += 1) {
+    for (const [i, rowHeight] of rowHeights.entries()) {
+      const ratio = Math.min(1, (rowHeight * 4 / 3 - 8) / picture.height);
+      const size = { cx: Math.round(picture.width * ratio * 9525), cy: Math.round(picture.height * ratio * 9525) };
       const anchor = append(drawing, drawing.documentElement, drawingNs, 'xdr:oneCellAnchor', {});
       const origin = append(drawing, anchor, drawingNs, 'xdr:from', {});
       for (const [name, value] of Object.entries({
@@ -225,21 +228,42 @@
     for (const [address, value] of Object.entries(carrier.header(item, form))) {
       writeCell(document, rows.get(Number(address.slice(1))), address, value);
     }
-    const seed = rows.get(carrier.firstRow);
+    const styleRows = [...rows].filter(([number]) => number >= carrier.firstRow).map(([, row]) => row);
+    for (const row of styleRows) row.remove();
+    const rowHeights = [];
     for (let i = 0; i < item.cartons; i += 1) {
       const rowNumber = carrier.firstRow + i;
-      const row = seed.cloneNode(true);
+      const row = styleRows[Math.min(i, styleRows.length - 1)].cloneNode(true);
+      const height = Number(row.getAttribute('ht')) || 15;
+      rowHeights.push(height);
       row.setAttribute('r', rowNumber);
       for (const cell of row.children) cell.setAttribute('r', cell.getAttribute('r').replace(/\d+$/, rowNumber));
       const values = carrier.detail(item, form, i + 1);
       values.forEach((value, col) => writeCell(document, row, `${String.fromCharCode(65 + col)}${rowNumber}`, value));
       rowList.append(row);
     }
-    seed.remove();
-    document.getElementsByTagNameNS(sheetNs, 'dimension')[0].setAttribute('ref', `A1:R${carrier.firstRow + item.cartons - 1}`);
+    const dimension = document.getElementsByTagNameNS(sheetNs, 'dimension')[0];
+    dimension.setAttribute('ref', dimension.getAttribute('ref').replace(/\d+$/, carrier.firstRow + item.cartons - 1));
     const picture = await excelPicture(item.image, carrier.pictureWidth);
-    writePictureParts(parts, document, carrier, item.cartons, picture);
+    writePictureParts(parts, document, carrier, rowHeights, picture);
     parts[sheetPath] = xml(document);
+    if (carrier.warehouseLookup) {
+      const lookupPath = 'xl/worksheets/sheet3.xml';
+      const lookup = parse(parts[lookupPath]);
+      const data = lookup.getElementsByTagNameNS(sheetNs, 'sheetData')[0];
+      let row = [...data.children].find((element) => element.getAttribute('r') === '2');
+      if (!row) {
+        row = lookup.createElementNS(sheetNs, 'row');
+        row.setAttribute('r', '2');
+        data.insertBefore(row, data.children[1] || null);
+      }
+      const values = [
+        form.warehouseCode, form.receiverName, form.receiverCompany, form.receiverAddress, form.receiverCity,
+        form.receiverState, form.receiverPostcode, form.receiverCountry, form.receiverPhone,
+      ];
+      values.forEach((value, col) => writeCell(lookup, row, `${String.fromCharCode(65 + col)}2`, value));
+      parts[lookupPath] = xml(lookup);
+    }
     return window.fflate.zipSync(parts, { level: 6 });
   }
 
