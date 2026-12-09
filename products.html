@@ -5,11 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>产品管理 | 美客多ERP系统</title>
   <link rel="stylesheet" href="./styles.css?v=202605110001" />
-  <link rel="stylesheet" href="./erp.css?v=20261209b" />
+  <link rel="stylesheet" href="./erp.css?v=20261209c" />
   <script src="./shipment-data.js?v=20261209b" defer></script>
   <script src="./vendor/xlsx-0.20.3.mini.min.js" defer></script>
   <script src="./vendor/fflate-0.8.3.umd.js" defer></script>
-  <script src="./product-catalog.js?v=20261209b" defer></script>
+  <script src="./carrier-declarations.js?v=20261209c" defer></script>
+  <script src="./product-catalog.js?v=20261209c" defer></script>
 </head>
 <body>
   <main class="main product-page">
@@ -63,7 +64,7 @@
           <label>SKU<input name="sku" maxlength="80" required autofocus /></label>
           <label>中文品名<input name="name" maxlength="120" required /></label>
           <label>英文品名（选填）<input name="englishName" maxlength="120" /></label>
-          <label>材质<input name="material" maxlength="120" required /></label>
+          <label>中文材质<input name="material" maxlength="120" required /></label>
           <label>海关编码<input name="hsCode" inputmode="numeric" pattern="[0-9]+" maxlength="20" title="请输入数字，前导零会保留" required /></label>
           <label>装箱数量（件/箱）<input name="unitsPerCarton" type="number" min="1" max="9999999" step="1" required /></label>
         </div>
@@ -86,6 +87,24 @@
             <label>高<input name="heightCm" type="number" min="0.01" max="100000" step="0.01" required /></label>
           </div>
         </fieldset>
+        <details class="product-dimensions">
+          <summary>货代报关资料</summary>
+          <div class="product-fields" id="customs-product-fields">
+            <label>英文材质<input name="materialEn" maxlength="120" /></label>
+            <label>中文用途<input name="purposeZh" maxlength="180" /></label>
+            <label>英文用途<input name="purposeEn" maxlength="180" /></label>
+            <label>品牌<input name="brand" maxlength="100" placeholder="无品牌可填「无」" /></label>
+            <label>型号<input name="model" maxlength="100" placeholder="无型号可填「无」" /></label>
+            <label>单件申报单价（USD）<input name="declaredUnitPrice" type="number" min="0.01" max="9999999" step="0.01" /></label>
+            <label>单箱毛重（kg）<input name="cartonGrossWeight" type="number" min="0.001" max="999999" step="0.001" /></label>
+            <label>单件重量（kg）<input name="unitWeight" type="number" min="0.001" max="999999" step="0.001" /></label>
+            <label>带电<select name="battery"><option value="">请选择</option><option>否</option><option>是</option></select></label>
+            <label>带磁<select name="magnet"><option value="">请选择</option><option>否</option><option>是</option></select></label>
+            <label>液体<select name="liquid"><option value="">请选择</option><option>否</option><option>是</option></select></label>
+            <label>粉末<select name="powder"><option value="">请选择</option><option>否</option><option>是</option></select></label>
+            <label>危险品<select name="dangerous"><option value="">请选择</option><option>否</option><option>是</option></select></label>
+          </div>
+        </details>
         <p id="product-form-error" class="product-error" role="alert" hidden></p>
         <div class="product-actions dialog-actions">
           <button type="button" class="ghost-btn" data-close-dialog>取消</button>
@@ -106,6 +125,11 @@
             <label>物流商单号（选填）<input name="trackingNo" maxlength="100" placeholder="还没有单号可稍后补录" /></label>
           </div>
           <p>创建货件时必选货代，多个 SKU 合并为一个货件。</p>
+        </fieldset>
+        <fieldset id="carrier-header" class="product-dimensions carrier-header" hidden>
+          <legend id="carrier-header-title">货代模板信息</legend>
+          <p>客户订单号按北京时间的年月日加三位流水号生成。下次会沿用上次填写的常用收件资料。</p>
+          <div class="product-fields" id="carrier-header-fields"></div>
         </fieldset>
         <div class="table-wrap">
           <table class="declaration-table" aria-label="报关箱数">
