@@ -10,6 +10,17 @@
   const sharedDefaults = [
     'service', 'customsMethod', 'receiverName', 'receiverAddress', 'receiverCity', 'receiverPostcode', 'receiverCountry',
   ];
+  const headerFields = [
+    ['service', '服务类型'], ['customsMethod', '报关方式'],
+    ['receiverName', '收件人姓名'], ['receiverCompany', '收件人公司'],
+    ['receiverAddress', '收件人地址一'], ['receiverCity', '收件人城市'],
+    ['receiverPostcode', '收件人邮编'], ['receiverCountry', '收件人国家二字代码'],
+    ['warehouseCode', 'FBA / 平台仓库代码'], ['receiverState', '收件人省 / 州'],
+    ['receiverPhone', '收件人电话'], ['poNumber', '本票 PO Number / Store ID'],
+    ['dpid', 'DPID'], ['identification', '识别号'], ['storeId', '店铺编号'], ['remark', '备注'],
+  ];
+  const addressFields = headerFields.filter(([key]) =>
+    key.startsWith('receiver') || key === 'warehouseCode' || key === 'dpid');
   const requiredProducts = [
     ['englishName', '英文品名'], ['purposeZh', '中文用途'], ['purposeEn', '英文用途'],
     ['brand', '品牌'], ['model', '型号'], ['declaredUnitPrice', '单件申报单价'],
@@ -18,6 +29,7 @@
   const carriers = new Map([
     ['商达', {
       id: 'shangda', firstRow: 14, pictureColumn: 16, pictureWidth: 78,
+      sheetNames: ['模板', 'Sheet1'],
       requiredDefaults: [...sharedDefaults, 'dpid'],
       optionalDefaults: ['receiverCompany', 'identification', 'storeId', 'remark', 'clearanceMethod', 'taxMethod', 'insurance', 'insuranceCurrency'],
       required: [...requiredProducts, ['unitWeight', '单件重量'], ['liquid', '液体'], ['powder', '粉末'], ['dangerous', '危险品']],
@@ -37,7 +49,8 @@
       ],
     }],
     ['铁盒子', {
-      id: 'tiehezi', firstRow: 21, pictureColumn: 17, pictureWidth: 105, warehouseLookup: true,
+      id: 'tiehezi', firstRow: 21, pictureColumn: 17, pictureWidth: 105,
+      sheetNames: ['出货信息表', '服务类型', '墨西哥平台仓库地址', '备注'],
       requiredDefaults: [...sharedDefaults, 'receiverCompany', 'warehouseCode', 'receiverState', 'receiverPhone', 'poNumber', 'currency'],
       optionalDefaults: ['remark'],
       required: [...requiredProducts, ['materialEn', '英文材质']],
@@ -60,6 +73,7 @@
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
   const templates = new Map();
+  let services;
 
   function readAsset(path, method) {
     return fetch(path).then((response) => {
@@ -76,6 +90,40 @@
       }));
     }
     return templates.get(carrier.id);
+  }
+
+  function loadServices() {
+    services ??= readAsset('./declaration-templates/services.json', 'json').catch((error) => {
+      services = null;
+      throw error;
+    });
+    return services;
+  }
+
+  function mainWorksheet(parts) {
+    const workbook = parse(parts['xl/workbook.xml']);
+    const sheets = Array.from(workbook.getElementsByTagNameNS(sheetNs, 'sheet'));
+    const rels = parse(parts['xl/_rels/workbook.xml.rels']);
+    const mainRelationship = Array.from(rels.documentElement.children).find((rel) =>
+      rel.getAttribute('Id') === sheets[0]?.getAttributeNS(officeRelNs, 'id'));
+    const target = mainRelationship?.getAttribute('Target');
+    const path = target?.startsWith('/') ? target.slice(1) : `xl/${target}`;
+    if (!/^xl\/worksheets\/sheet\d+\.xml$/.test(path) || !parts[path]) throw new Error('无法读取申报主表。');
+    return { path, sheets };
+  }
+
+  function checkTemplate(carrier, template) {
+    const parts = window.fflate.unzipSync(new Uint8Array(template));
+    const { path, sheets } = mainWorksheet(parts);
+    const names = sheets.map((sheet) => sheet.getAttribute('name'));
+    const sheet = parse(parts[path]);
+    const detailRow = sheet.getElementsByTagNameNS(sheetNs, 'row');
+    if (names.length < carrier.sheetNames.length ||
+        carrier.sheetNames.some((name, index) => name !== names[index]) ||
+        !Array.from(detailRow).some((row) => Number(row.getAttribute('r')) === carrier.firstRow) ||
+        sheet.getElementsByTagNameNS(sheetNs, 'drawing').length) {
+      throw new Error('请选择当前货代的 ERP 原版模板（XLSX）。');
+    }
   }
 
   function parse(bytes) {
@@ -132,7 +180,7 @@
     });
   }
 
-  function writePictureParts(parts, document, carrier, rowHeights, picture) {
+  function writePictureParts(parts, sheetPath, document, carrier, rowHeights, picture) {
     const drawing = document.implementation.createDocument(drawingNs, 'xdr:wsDr');
     drawing.documentElement.setAttributeNS('http://www.w3.org/2000/xmlns/', 'xmlns:a', graphicNs);
     drawing.documentElement.setAttributeNS('http://www.w3.org/2000/xmlns/', 'xmlns:r', officeRelNs);
@@ -160,19 +208,19 @@
       append(drawing, append(drawing, shape, graphicNs, 'a:prstGeom', { prst: 'rect' }), graphicNs, 'a:avLst', {});
       append(drawing, anchor, drawingNs, 'xdr:clientData', {});
     }
-    parts['xl/drawings/drawing1.xml'] = xml(drawing);
-    parts['xl/media/product.png'] = picture.bytes;
+    parts['xl/drawings/erp-product-drawing.xml'] = xml(drawing);
+    parts['xl/media/erp-declaration-product.png'] = picture.bytes;
     const rels = document.implementation.createDocument(packageRelNs, 'Relationships');
     append(rels, rels.documentElement, packageRelNs, 'Relationship', {
-      Id: 'rId1', Type: `${officeRelNs}/image`, Target: '../media/product.png',
+      Id: 'rId1', Type: `${officeRelNs}/image`, Target: '../media/erp-declaration-product.png',
     });
-    parts['xl/drawings/_rels/drawing1.xml.rels'] = xml(rels);
-    const worksheetRelPath = 'xl/worksheets/_rels/sheet1.xml.rels';
+    parts['xl/drawings/_rels/erp-product-drawing.xml.rels'] = xml(rels);
+    const worksheetRelPath = sheetPath.replace(/\/([^/]+)$/, '/_rels/$1.rels');
     const worksheetRels = parts[worksheetRelPath]
       ? parse(parts[worksheetRelPath])
       : document.implementation.createDocument(packageRelNs, 'Relationships');
     append(worksheetRels, worksheetRels.documentElement, packageRelNs, 'Relationship', {
-      Id: 'rIdProductDrawing', Type: `${officeRelNs}/drawing`, Target: '../drawings/drawing1.xml',
+      Id: 'rIdProductDrawing', Type: `${officeRelNs}/drawing`, Target: '../drawings/erp-product-drawing.xml',
     });
     parts[worksheetRelPath] = xml(worksheetRels);
 
@@ -181,7 +229,7 @@
       append(types, types.documentElement, typesNs, 'Default', { Extension: 'png', ContentType: 'image/png' });
     }
     append(types, types.documentElement, typesNs, 'Override', {
-      PartName: '/xl/drawings/drawing1.xml',
+      PartName: '/xl/drawings/erp-product-drawing.xml',
       ContentType: 'application/vnd.openxmlformats-officedocument.drawing+xml',
     });
     parts['[Content_Types].xml'] = xml(types);
@@ -195,7 +243,7 @@
 
   async function buildWorkbook(carrier, template, item, form) {
     const parts = window.fflate.unzipSync(new Uint8Array(template));
-    const sheetPath = 'xl/worksheets/sheet1.xml';
+    const { path: sheetPath } = mainWorksheet(parts);
     const document = parse(parts[sheetPath]);
     const rowList = document.getElementsByTagNameNS(sheetNs, 'sheetData')[0];
     const rows = new Map([...rowList.children].map((row) => [Number(row.getAttribute('r')), row]));
@@ -219,27 +267,10 @@
     const dimension = document.getElementsByTagNameNS(sheetNs, 'dimension')[0];
     dimension.setAttribute('ref', dimension.getAttribute('ref').replace(/\d+$/, carrier.firstRow + item.cartons - 1));
     const picture = await excelPicture(item.image, carrier.pictureWidth);
-    writePictureParts(parts, document, carrier, rowHeights, picture);
+    writePictureParts(parts, sheetPath, document, carrier, rowHeights, picture);
     parts[sheetPath] = xml(document);
-    if (carrier.warehouseLookup) {
-      const lookupPath = 'xl/worksheets/sheet3.xml';
-      const lookup = parse(parts[lookupPath]);
-      const data = lookup.getElementsByTagNameNS(sheetNs, 'sheetData')[0];
-      let row = [...data.children].find((element) => element.getAttribute('r') === '2');
-      if (!row) {
-        row = lookup.createElementNS(sheetNs, 'row');
-        row.setAttribute('r', '2');
-        data.insertBefore(row, data.children[1] || null);
-      }
-      const values = [
-        form.warehouseCode, form.receiverName, form.receiverCompany, form.receiverAddress, form.receiverCity,
-        form.receiverState, form.receiverPostcode, form.receiverCountry, form.receiverPhone,
-      ];
-      values.forEach((value, col) => writeCell(lookup, row, `${String.fromCharCode(65 + col)}2`, value));
-      parts[lookupPath] = xml(lookup);
-    }
     return window.fflate.zipSync(parts, { level: 6 });
   }
 
-  window.carrierDeclarations = { carriers, loadTemplate, buildWorkbook };
+  window.carrierDeclarations = { carriers, headerFields, addressFields, loadTemplate, loadServices, checkTemplate, buildWorkbook };
 })();

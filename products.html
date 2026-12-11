@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>产品管理 | 美客多ERP系统</title>
   <link rel="stylesheet" href="./styles.css?v=202605110001" />
-  <link rel="stylesheet" href="./erp.css?v=20261211a" />
+  <link rel="stylesheet" href="./erp.css?v=20261211b" />
   <script src="./shipment-data.js?v=20261209b" defer></script>
   <script src="./vendor/fflate-0.8.3.umd.js" defer></script>
-  <script src="./carrier-declarations.js?v=20261211a" defer></script>
-  <script src="./product-catalog.js?v=20261211a" defer></script>
+  <script src="./carrier-declarations.js?v=20261211b" defer></script>
+  <script src="./product-catalog.js?v=20261211b" defer></script>
 </head>
 <body>
   <main class="main product-page">
@@ -22,8 +22,6 @@
         <div class="product-toolbar">
           <input id="product-search" type="search" aria-label="搜索产品" placeholder="搜索 SKU、编码、品名或海关编码" />
           <div class="product-actions">
-            <input id="carrier-profile-file" type="file" accept=".json,application/json" hidden />
-            <button id="carrier-profile-import" type="button" class="ghost-btn">导入货代默认资料</button>
             <button id="product-add" type="button" class="ghost-btn">新增产品</button>
             <button id="declaration-open" type="button" class="primary-btn" disabled>生成报关单</button>
           </div>
@@ -119,9 +117,33 @@
           <div class="product-fields">
             <label>货代<select name="provider" aria-label="货代"><option value="">请选择货代</option></select></label>
             <label>平台<select name="platform" aria-label="平台"></select></label>
+            <label>店铺编码 <span aria-hidden="true">*</span><input name="store" aria-label="店铺编码" list="declaration-store-options" maxlength="30" placeholder="例如 BT3" autocomplete="off" required /><datalist id="declaration-store-options"></datalist></label>
+            <label>客户单号<input id="declaration-order-format" aria-label="客户单号" value="店铺-年月日+001" readonly /></label>
             <label>物流商单号（选填）<input name="trackingNo" maxlength="100" placeholder="还没有单号可稍后补录" /></label>
           </div>
-          <p id="carrier-profile-note">寄送信息自动沿用所选货代的默认资料。多个 SKU 合并为一个货件。</p>
+          <p>按北京时间生成，每个店铺每天从 001 开始。同批每个 SKU 递增，合并为一个货件。</p>
+        </fieldset>
+        <fieldset id="carrier-header" class="product-dimensions" hidden>
+          <legend id="carrier-header-title">本票寄送信息</legend>
+          <div class="product-fields carrier-fields">
+            <label class="carrier-wide">地址库<select name="savedAddress" aria-label="地址库"></select></label>
+          </div>
+          <div class="product-actions carrier-actions">
+            <input id="carrier-profile-file" type="file" accept=".csv,.json,text/csv,application/json" hidden />
+            <button id="carrier-profile-import" type="button" class="ghost-btn">导入地址库</button>
+            <button id="carrier-address-example" type="button" class="ghost-btn">下载地址导入模板</button>
+            <button id="carrier-address-save" type="button" class="ghost-btn">保存当前地址</button>
+          </div>
+          <label id="carrier-address-name" class="carrier-wide" hidden>地址名称
+            <input name="addressName" maxlength="80" placeholder="例如 墨西哥仓 A" />
+          </label>
+          <p id="carrier-address-status" role="status" hidden></p>
+          <div id="carrier-header-fields" class="product-fields carrier-fields"></div>
+          <div class="product-actions carrier-actions">
+            <input id="carrier-template-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden />
+            <button id="carrier-template-import" type="button" class="ghost-btn">导入原版模板</button>
+            <span id="carrier-template-status" role="status"></span>
+          </div>
         </fieldset>
         <div class="table-wrap">
           <table class="declaration-table" aria-label="报关箱数">

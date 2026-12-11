@@ -3,6 +3,8 @@
 
   const legacyCatalogKey = 'erp-product-catalog-v1';
   const carrierDefaultsKey = 'erp-original-carrier-defaults-v1';
+  const addressBookKey = 'erp-declaration-address-book-v1';
+  const lastAddressKey = 'erp-declaration-last-address-v1';
   const carrierDeclarations = window.carrierDeclarations;
   const byId = (id) => document.getElementById(id);
   const search = byId('product-search');
@@ -37,7 +39,7 @@
   let generatingDeclaration = false;
 
   const catalogDatabase = new Promise((resolve, reject) => {
-    const open = indexedDB.open('erp-product-catalog', 2);
+    const open = indexedDB.open('erp-product-catalog', 3);
     open.onupgradeneeded = (event) => {
       if (event.oldVersion === 0) {
         const records = open.result.createObjectStore('products', { keyPath: 'sku' });
@@ -46,7 +48,8 @@
           records.add({ ...product, description: product.description ?? '', image: null });
         }
       }
-      open.result.createObjectStore('declarationSequences');
+      if (event.oldVersion < 2) open.result.createObjectStore('declarationSequences');
+      if (event.oldVersion < 3) open.result.createObjectStore('declarationTemplates');
     };
     open.onsuccess = () => {
       open.result.onversionchange = () => open.result.close();
@@ -62,29 +65,63 @@
     element.hidden = !message;
   }
 
-  async function allocateOrderNumbers(count) {
+  function businessDate() {
     const dateParts = new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
     }).formatToParts(new Date());
     const { year, month, day } = Object.fromEntries(dateParts.map(({ type, value }) => [type, value]));
-    const date = `${year}${month}${day}`;
+    return `${year}${month}${day}`;
+  }
+
+  async function readStored(storeName, key) {
+    const db = await catalogDatabase;
+    return new Promise((resolve, reject) => {
+      const request = db.transaction(storeName).objectStore(storeName).get(key);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  function orderPrefix(store) {
+    return `${store}-${businessDate()}`;
+  }
+
+  function formatOrderNumber(prefix, number) {
+    return `${prefix}${String(number).padStart(3, '0')}`;
+  }
+
+  async function showOrderNumber() {
+    const input = declarationForm.elements.store;
+    const output = byId('declaration-order-format');
+    const store = input.value.trim().toUpperCase();
+    output.value = '店铺-年月日+001';
+    if (!/^[A-Z0-9][A-Z0-9_-]{0,29}$/.test(store)) return;
+    const prefix = orderPrefix(store);
+    const last = await readStored('declarationSequences', prefix).catch(() => null);
+    if (orderPrefix(input.value.trim().toUpperCase()) === prefix) {
+      output.value = last >= 999 ? '今日流水号已用完' : formatOrderNumber(prefix, (last || 0) + 1);
+    }
+  }
+
+  async function allocateOrderNumbers(store, count) {
+    const prefix = orderPrefix(store);
     const db = await catalogDatabase;
     return new Promise((resolve, reject) => {
       const transaction = db.transaction('declarationSequences', 'readwrite');
       const sequences = transaction.objectStore('declarationSequences');
-      const request = sequences.get(date);
+      const request = sequences.get(prefix);
       let numbers;
       transaction.oncomplete = () => resolve(numbers);
       transaction.onabort = () => reject(transaction.error || new Error('无法保存客户订单号。'));
       request.onsuccess = () => {
         const last = request.result || 0;
         if (last + count > 999) {
-          reject(new Error('今天的三位报关流水号已用完。'));
+          reject(new Error('该店铺今天剩余的三位流水号不足。'));
           transaction.abort();
           return;
         }
-        numbers = Array.from({ length: count }, (_, index) => `${date}${String(last + index + 1).padStart(3, '0')}`);
-        sequences.put(last + count, date);
+        numbers = Array.from({ length: count }, (_, index) => formatOrderNumber(prefix, last + index + 1));
+        sequences.put(last + count, prefix);
       };
     });
   }
@@ -349,6 +386,8 @@
       setShippingOptions('provider', configured, '请选择货代');
       setShippingOptions('platform', records);
       declarationForm.elements.platform.value = '美客多';
+      byId('declaration-store-options').replaceChildren(...[...new Set(records.map((record) => record.store)
+        .filter((store) => /^[a-z0-9][a-z0-9_-]{0,29}$/i.test(store || '')))].map((store) => new Option(store)));
     } catch {
       setMessage('product-status', '无法读取现有货件，请检查浏览器的站点存储设置。');
       return;
@@ -377,7 +416,8 @@
       rows.append(row);
     }
     byId('declaration-rows').replaceChildren(rows);
-    showCarrierProfileNote();
+    updateCarrierForm();
+    showOrderNumber();
     setMessage('declaration-error');
     declarationDialog.showModal();
   }
@@ -390,50 +430,252 @@
     }
   }
 
-  function showCarrierProfileNote() {
-    const carrier = carrierDeclarations.carriers.get(declarationForm.elements.provider.value);
-    const imported = importedCarrierProfiles();
-    const message = !carrier ? '选定货代后将自动带入寄送信息。'
-      : imported?.[carrier.id] ? '已采用该货代的原表默认资料。'
-        : window.erpPreviewCarrierProfiles?.[carrier.id] ? '测试站当前使用示例寄送资料。导入原表默认资料后可用实际数据测试。'
-          : '请先在产品信息表导入货代默认资料。';
-    byId('carrier-profile-note').textContent = message;
+  function currentCarrier() {
+    return carrierDeclarations.carriers.get(declarationForm.elements.provider.value);
   }
 
-  function validateCarrierProfile(carrier, profile) {
-    const normalized = Object.fromEntries([...carrier.requiredDefaults, ...carrier.optionalDefaults].map((key) => {
-      const value = profile?.[key];
-      if (value != null && typeof value !== 'string' && !Number.isFinite(value)) {
-        throw new Error('货代默认资料格式不正确。');
-      }
-      return [key, value ?? ''];
-    }));
-    if (carrier.requiredDefaults.some((key) => !String(normalized[key]).trim()) ||
-      !/^[a-z]{2}$/i.test(normalized.receiverCountry)) {
-      throw new Error('货代默认资料不完整，请使用从原表提取的资料文件。');
+  function addressBook() {
+    try {
+      return JSON.parse(localStorage.getItem(addressBookKey) || '[]');
+    } catch {
+      return [];
     }
-    return normalized;
+  }
+
+  function textValue(value) {
+    return typeof value === 'string' || Number.isFinite(value) ? String(value).trim() : '';
+  }
+
+  function exampleProfile(carrier) {
+    return window.erpPreviewCarrierProfiles?.[carrier.id];
+  }
+
+  function defaultProfile(carrier) {
+    return importedCarrierProfiles()?.[carrier.id] || exampleProfile(carrier) || {};
+  }
+
+  function lastAddresses() {
+    try {
+      return JSON.parse(localStorage.getItem(lastAddressKey) || '{}');
+    } catch {
+      return {};
+    }
+  }
+
+  function renderAddressOptions(carrier, keep) {
+    const select = declarationForm.elements.savedAddress;
+    const options = [new Option('手动填写地址', '')];
+    if (importedCarrierProfiles()?.[carrier.id]) options.push(new Option('原表默认地址', 'original'));
+    if (exampleProfile(carrier)) options.push(new Option('测试示例地址', 'example'));
+    for (const entry of addressBook()) options.push(new Option(entry.name, `saved:${entry.name}`));
+    select.replaceChildren(...options);
+    select.value = options.some((option) => option.value === keep) ? keep : options[1]?.value || '';
+  }
+
+  function fillAddress() {
+    const carrier = currentCarrier();
+    const choice = declarationForm.elements.savedAddress.value;
+    const profile = choice === 'original' ? importedCarrierProfiles()?.[carrier.id]
+      : choice === 'example' ? exampleProfile(carrier)
+        : addressBook().find((entry) => choice === `saved:${entry.name}`);
+    for (const [key] of carrierDeclarations.addressFields) {
+      const input = declarationForm.elements.namedItem(`carrier_${key}`);
+      if (input) input.value = textValue(profile?.[key]);
+    }
+    byId('carrier-address-name').hidden = true;
+    declarationForm.elements.addressName.value = profile?.name || '';
+    setMessage('carrier-address-status');
+  }
+
+  async function showTemplateStatus(carrier) {
+    const template = await readStored('declarationTemplates', carrier.id).catch(() => null);
+    if (currentCarrier() !== carrier) return;
+    byId('carrier-template-status').textContent = template ? `已导入 ${template.name}`
+      : exampleProfile(carrier) ? '当前为测试模板。使用原表附页时请导入原版模板。'
+        : '请先导入此货代的原版模板（XLSX）。';
+  }
+
+  function updateCarrierForm() {
+    const carrier = currentCarrier();
+    const panel = byId('carrier-header');
+    const grid = byId('carrier-header-fields');
+    grid.replaceChildren();
+    panel.hidden = !carrier;
+    if (!carrier) return;
+    byId('carrier-header-title').textContent = `${declarationForm.elements.provider.value} · 本票寄送信息`;
+    const defaults = defaultProfile(carrier);
+    for (const [key, name] of carrierDeclarations.headerFields) {
+      const required = carrier.requiredDefaults.includes(key);
+      if (!required && !carrier.optionalDefaults.includes(key)) continue;
+      const label = document.createElement('label');
+      label.textContent = required ? `${name} *` : name;
+      if (key === 'receiverAddress' || key === 'remark') label.className = 'carrier-wide';
+      const input = document.createElement(key === 'service' || key === 'customsMethod' ? 'select' : 'input');
+      input.name = `carrier_${key}`;
+      input.required = required;
+      input.setAttribute('aria-label', name);
+      if (input.tagName === 'SELECT') {
+        const options = key === 'customsMethod' ? ['买单报关', '报关退税'] : [];
+        if (defaults[key] && !options.includes(defaults[key])) options.unshift(defaults[key]);
+        input.append(new Option('请选择', ''), ...options.map((value) => new Option(value, value)));
+        if (key === 'service') {
+          carrierDeclarations.loadServices().then((services) => {
+            if (!input.isConnected) return;
+            const values = new Set([...services[carrier.id], ...options]);
+            const value = input.value;
+            input.replaceChildren(new Option('请选择服务类型', ''), ...[...values].map((option) => new Option(option, option)));
+            input.value = value;
+          }).catch((error) => { if (input.isConnected) setMessage('declaration-error', error.message); });
+        }
+      } else {
+        input.maxLength = key === 'receiverCountry' ? 2 : label.className ? 500 : 120;
+        if (key === 'receiverCountry') input.pattern = '[A-Za-z]{2}';
+      }
+      input.value = textValue(defaults[key]);
+      label.append(input);
+      grid.append(label);
+    }
+    renderAddressOptions(carrier, lastAddresses()[carrier.id]);
+    fillAddress();
+    byId('carrier-template-status').textContent = '';
+    showTemplateStatus(carrier);
+  }
+
+  function readCarrierHeader(carrier, fields) {
+    const header = { ...defaultProfile(carrier) };
+    for (const [key] of carrierDeclarations.headerFields) {
+      if (fields.has(`carrier_${key}`)) header[key] = textValue(fields.get(`carrier_${key}`));
+    }
+    header.receiverCountry = header.receiverCountry?.toUpperCase();
+    if (carrier.id === 'tiehezi' && !header.currency) header.currency = 'USD';
+    if (carrier.requiredDefaults.some((key) => !textValue(header[key]))) {
+      throw new Error('请填写本票寄送信息中的必填项。');
+    }
+    return header;
+  }
+
+  function normalizeAddress(entry) {
+    const address = Object.fromEntries(carrierDeclarations.addressFields.map(([key, label]) =>
+      [key, textValue(entry?.[key] ?? entry?.[label])]));
+    address.name = textValue(entry?.name ?? entry?.['地址名称']);
+    address.receiverCountry = address.receiverCountry.toUpperCase();
+    if (!address.name || address.name.length > 80 || !address.receiverAddress || !address.receiverName ||
+        !address.receiverCity || !address.receiverPostcode || !/^[A-Z]{2}$/.test(address.receiverCountry)) {
+      throw new Error('请填写地址名称、收件人、地址、城市、邮编和两位国家代码。');
+    }
+    return address;
+  }
+
+  function saveAddresses(entries) {
+    const merged = new Map(addressBook().map((entry) => [entry.name, entry]));
+    entries.forEach((entry) => merged.set(entry.name, entry));
+    localStorage.setItem(addressBookKey, JSON.stringify([...merged.values()]));
+  }
+
+  function readAddressesCsv(text) {
+    const rows = [];
+    let row = [];
+    let end = 0;
+    for (const match of text.replace(/^\uFEFF/, '').matchAll(/("(?:[^"]|"")*"|[^",\r\n]*)(,|\r\n|\n|\r|$)/g)) {
+      if (match.index !== end) throw new Error('CSV 格式不正确。');
+      end = match.index + match[0].length;
+      row.push(match[1].startsWith('"') ? match[1].slice(1, -1).replace(/""/g, '"') : match[1]);
+      if (match[2] !== ',') {
+        if (row.some((value) => value.trim())) rows.push(row);
+        row = [];
+      }
+    }
+    const keys = rows.shift()?.map((key) => key.trim()) || [];
+    if (rows.some((values) => values.length !== keys.length)) throw new Error('CSV 表头与数据列数不一致。');
+    return rows.map((values) => Object.fromEntries(keys.map((key, index) => [key, values[index]])));
   }
 
   carrierProfileInput.addEventListener('change', async () => {
     const file = carrierProfileInput.files[0];
     if (!file) return;
     try {
-      if (file.size > 65536) throw new Error('文件过大');
-      const data = JSON.parse(await file.text());
-      if (data?.version !== 1) throw new Error('版本不匹配');
-      const profiles = Object.fromEntries([...carrierDeclarations.carriers.values()].map((carrier) =>
-        [carrier.id, validateCarrierProfile(carrier, data.carriers?.[carrier.id])]));
-      localStorage.setItem(carrierDefaultsKey, JSON.stringify(profiles));
-      setMessage('product-status');
-      showNotice('已导入商达和铁盒子的原表默认资料。');
-    } catch {
-      setMessage('product-status', '导入失败。请选择「货代原表默认资料.json」，并确认浏览器允许保存站点数据。');
+      if (file.size > 1024 * 1024) throw new Error('地址文件须小于 1 MB。');
+      const text = await file.text();
+      const data = /\.csv$/i.test(file.name) ? readAddressesCsv(text) : JSON.parse(text.replace(/^\uFEFF/, ''));
+      if (data?.version === 1 && data.carriers) {
+        const profiles = Object.fromEntries([...carrierDeclarations.carriers.values()].map((carrier) => {
+          const source = data.carriers[carrier.id];
+          normalizeAddress({ ...source, name: carrier.id });
+          const values = [...carrier.requiredDefaults, ...carrier.optionalDefaults].map((key) => [key, textValue(source[key])]);
+          return [carrier.id, Object.fromEntries(values)];
+        }));
+        localStorage.setItem(carrierDefaultsKey, JSON.stringify(profiles));
+        updateCarrierForm();
+        setMessage('carrier-address-status', '已恢复两家货代的原表默认地址。');
+      } else {
+        const records = Array.isArray(data) ? data : data?.addresses;
+        if (!Array.isArray(records) || !records.length) throw new Error('地址文件中没有可导入的记录。');
+        const entries = records.map((record, index) => {
+          try { return normalizeAddress(record); }
+          catch (error) { throw new Error(`第 ${index + 1} 条地址：${error.message}`); }
+        });
+        saveAddresses(entries);
+        renderAddressOptions(currentCarrier(), `saved:${entries[0].name}`);
+        fillAddress();
+        setMessage('carrier-address-status', `已导入 ${entries.length} 条地址。`);
+      }
+    } catch (error) {
+      setMessage('carrier-address-status', `导入失败。${error instanceof SyntaxError ? '请使用 UTF-8 CSV 或 JSON 地址文件。' : error.message}`);
     } finally {
       carrierProfileInput.value = '';
     }
   });
   byId('carrier-profile-import').addEventListener('click', () => carrierProfileInput.click());
+  byId('carrier-address-example').addEventListener('click', () => {
+    const headers = ['地址名称', ...carrierDeclarations.addressFields.map(([, label]) => label)];
+    download(`\uFEFF${headers.join(',')}\r\n`, 'text/csv;charset=utf-8', '地址库导入模板.csv');
+  });
+  byId('carrier-address-save').addEventListener('click', () => {
+    const label = byId('carrier-address-name');
+    const input = declarationForm.elements.addressName;
+    if (label.hidden) {
+      label.hidden = false;
+      input.focus();
+      return;
+    }
+    try {
+      const savedAddress = addressBook().find((entry) => declarationForm.elements.savedAddress.value === `saved:${entry.name}`);
+      const address = Object.fromEntries(carrierDeclarations.addressFields.map(([key]) =>
+        [key, declarationForm.elements.namedItem(`carrier_${key}`)?.value ?? savedAddress?.[key]]));
+      const entry = normalizeAddress({ ...address, name: input.value });
+      saveAddresses([entry]);
+      renderAddressOptions(currentCarrier(), `saved:${entry.name}`);
+      label.hidden = true;
+      setMessage('carrier-address-status', '地址已保存。');
+    } catch (error) {
+      setMessage('carrier-address-status', error.message);
+    }
+  });
+
+  const templateInput = byId('carrier-template-file');
+  byId('carrier-template-import').addEventListener('click', () => templateInput.click());
+  templateInput.addEventListener('change', async () => {
+    const file = templateInput.files[0];
+    const carrier = currentCarrier();
+    if (!carrier || !file) return;
+    try {
+      if (file.size > 12 * 1024 * 1024 || !/\.xlsx$/i.test(file.name)) throw new Error();
+      const bytes = await file.arrayBuffer();
+      carrierDeclarations.checkTemplate(carrier, bytes);
+      const db = await catalogDatabase;
+      await new Promise((resolve, reject) => {
+        const transaction = db.transaction('declarationTemplates', 'readwrite');
+        transaction.objectStore('declarationTemplates').put({ name: file.name, bytes }, carrier.id);
+        transaction.oncomplete = resolve;
+        transaction.onabort = () => reject(transaction.error);
+      });
+      showTemplateStatus(carrier);
+    } catch {
+      if (currentCarrier() === carrier) setMessage('declaration-error', '导入失败。请选择当前货代的 ERP 原版模板（XLSX，最大 12 MB）。');
+    } finally {
+      templateInput.value = '';
+    }
+  });
 
   function declarationShipmentRecords() {
     return mergeShipmentRecords(readShipmentList(storageKey), readShipmentList(editedBaseKey), readShipmentList(deletedBaseKey));
@@ -473,7 +715,7 @@
       id: `custom-declaration-${id}`,
       orderDate: '',
       platform: shipping.platform,
-      store: '',
+      store: shipping.store,
       provider: shipping.provider,
       trackingNo: shipping.trackingNo,
       platformShipmentNo: '',
@@ -524,6 +766,7 @@
     const shipping = {
       provider: fields.get('provider'),
       platform: fields.get('platform'),
+      store: fields.get('store').trim().toUpperCase(),
       trackingNo: fields.get('trackingNo').trim(),
     };
     const carrier = carrierDeclarations.carriers.get(shipping.provider);
@@ -531,6 +774,11 @@
     if (!carrier) {
       setMessage('declaration-error', '请先选择商达或铁盒子，系统会使用对应的原始模板。');
       declarationForm.elements.provider.focus();
+      return;
+    }
+    if (!/^[A-Z0-9][A-Z0-9_-]{0,29}$/.test(shipping.store)) {
+      setMessage('declaration-error', '店铺编码请使用英文字母、数字、连字符或下划线，例如 BT3。');
+      declarationForm.elements.store.focus();
       return;
     }
     const cartonCounts = fields.getAll('cartons').map(Number);
@@ -556,12 +804,15 @@
       if (items.reduce((sum, item) => sum + item.cartons, 0) > 5000) {
         throw new Error('本次超过 5000 箱，请分批下载。');
       }
-      const profile = importedCarrierProfiles()?.[carrier.id] || window.erpPreviewCarrierProfiles?.[carrier.id];
-      if (!profile) throw new Error('请先在产品信息表导入货代默认资料。');
-      const header = validateCarrierProfile(carrier, profile);
+      const header = readCarrierHeader(carrier, fields);
       shipping.channel = header.service;
-      const template = await carrierDeclarations.loadTemplate(carrier);
-      const orderNumbers = await allocateOrderNumbers(items.length);
+      const stored = await readStored('declarationTemplates', carrier.id);
+      const example = exampleProfile(carrier);
+      const usingExample = example && fields.get('savedAddress') === 'example' &&
+        carrierDeclarations.addressFields.every(([key]) => textValue(header[key]) === textValue(example[key]));
+      if (!stored && !usingExample) throw new Error('使用自己的地址前，请先导入当前货代的原版模板。');
+      const template = stored?.bytes || await carrierDeclarations.loadTemplate(carrier);
+      const orderNumbers = await allocateOrderNumbers(shipping.store, items.length);
       items.forEach((item, index) => { item.orderNo = orderNumbers[index]; });
       const files = [];
       for (const product of items) {
@@ -597,7 +848,8 @@
       buttons.forEach((button) => { button.disabled = false; });
     }
     declarationDialog.close();
-    const message = `已生成 ${items.length} 份报关单${linkedShipment ? '并创建 1 个货件' : ''}。`;
+    const orderRange = items.length === 1 ? items[0].orderNo : `${items[0].orderNo} 至 ${items.at(-1).orderNo}`;
+    const message = `已生成 ${items.length} 份报关单${linkedShipment ? '并创建 1 个货件' : ''}。客户单号 ${orderRange}。`;
     showNotice(message, linkedShipment);
   });
 
@@ -614,7 +866,18 @@
   byId('product-add').addEventListener('click', () => openProductForm());
   openDeclarationButton.addEventListener('click', openDeclarationForm);
   declarationForm.addEventListener('input', () => setMessage('declaration-error'));
-  declarationForm.elements.provider.addEventListener('change', showCarrierProfileNote);
+  declarationForm.elements.provider.addEventListener('change', updateCarrierForm);
+  declarationForm.elements.savedAddress.addEventListener('change', () => {
+    fillAddress();
+    try {
+      localStorage.setItem(lastAddressKey, JSON.stringify({
+        ...lastAddresses(), [currentCarrier().id]: declarationForm.elements.savedAddress.value,
+      }));
+    } catch {
+      setMessage('carrier-address-status', '无法记住所选地址，请检查浏览器的站点存储设置。');
+    }
+  });
+  declarationForm.elements.store.addEventListener('input', showOrderNumber);
   document.querySelectorAll('.product-dialog [data-close-dialog]').forEach((button) => {
     button.addEventListener('click', () => button.closest('dialog').close());
   });
