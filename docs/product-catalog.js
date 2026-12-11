@@ -2,7 +2,7 @@
   'use strict';
 
   const legacyCatalogKey = 'new-project.preview.product-catalog-v1';
-  const carrierDefaultsKey = 'new-project.preview.carrier-defaults-v1';
+  const carrierDefaultsKey = 'new-project.preview.original-carrier-defaults-v1';
   const carrierDeclarations = window.carrierDeclarations;
   const byId = (id) => document.getElementById(id);
   const search = byId('product-search');
@@ -12,13 +12,17 @@
   const productForm = byId('product-form');
   const declarationDialog = byId('declaration-dialog');
   const declarationForm = byId('declaration-form');
+  const carrierProfileInput = byId('carrier-profile-file');
   const imageInput = productForm.elements.namedItem('image');
   const imagePreview = byId('product-image-preview');
   const thumbnailUrls = [];
   const selectedSkus = new Set();
+  const goodsFlags = [
+    ['battery', '带电'], ['magnet', '带磁'], ['liquid', '液体'], ['powder', '粉末'], ['dangerous', '危险品'],
+  ];
   const textFields = [
-    'sku', 'name', 'englishName', 'material', 'hsCode', 'description', 'materialEn',
-    'purposeZh', 'purposeEn', 'brand', 'model', 'battery', 'magnet', 'liquid', 'powder', 'dangerous',
+    'sku', 'skuCode', 'name', 'englishName', 'material', 'hsCode', 'description', 'materialEn',
+    'purposeZh', 'purposeEn', 'brand', 'model', ...goodsFlags.map(([key]) => key),
   ];
   const numberFields = [
     'unitsPerCarton', 'lengthCm', 'widthCm', 'heightCm', 'declaredUnitPrice', 'cartonGrossWeight', 'unitWeight',
@@ -173,7 +177,10 @@
 
   async function refreshProducts() {
     try {
-      products = await loadProducts();
+      products = (await loadProducts()).map((product) => ({
+        ...product,
+        ...Object.fromEntries(goodsFlags.map(([key]) => [key, product[key] === '是' ? '是' : '否'])),
+      }));
       const existingSkus = new Set(products.map((product) => product.sku));
       for (const sku of selectedSkus) {
         if (!existingSkus.has(sku)) selectedSkus.delete(sku);
@@ -188,8 +195,8 @@
   function visibleProducts() {
     const query = search.value.trim().toLowerCase();
     return products.filter((product) =>
-      [product.sku, product.name, product.englishName, product.hsCode, product.description]
-        .some((value) => value.toLowerCase().includes(query))
+      [product.sku, product.skuCode, product.name, product.englishName, product.hsCode, product.description]
+        .some((value) => (value || '').toLowerCase().includes(query))
     );
   }
 
@@ -242,6 +249,7 @@
         imageCell.textContent = '—';
       }
       row.insertCell().textContent = product.sku;
+      productCell(row, [product.skuCode || product.sku]);
       productCell(row, [product.name, product.englishName, product.description]);
       productCell(row, [product.material, product.materialEn]);
       productCell(row, [product.purposeZh, product.purposeEn]);
@@ -254,9 +262,7 @@
         product.cartonGrossWeight && `单箱毛重 ${product.cartonGrossWeight} kg`,
         product.unitWeight && `单件 ${product.unitWeight} kg`,
       ]);
-      productCell(row, [
-        ['battery', '带电'], ['magnet', '带磁'], ['liquid', '液体'], ['powder', '粉末'], ['dangerous', '危险品'],
-      ].filter(([key]) => product[key]).map(([key, label]) => `${label}：${product[key]}`));
+      productCell(row, goodsFlags.map(([key, label]) => `${label}：${product[key]}`));
       const edit = document.createElement('button');
       edit.type = 'button';
       edit.className = 'ghost-btn';
@@ -422,83 +428,63 @@
       rows.append(row);
     }
     byId('declaration-rows').replaceChildren(rows);
-    renderCarrierFields();
+    showCarrierProfileNote();
     setMessage('declaration-error');
     declarationDialog.showModal();
   }
 
-  function carrierDefaults() {
+  function importedCarrierProfiles() {
     try {
-      return JSON.parse(localStorage.getItem(carrierDefaultsKey) || '{}') || {};
+      return JSON.parse(localStorage.getItem(carrierDefaultsKey) || 'null');
     } catch {
-      return {};
+      return null;
     }
   }
 
-  function renderCarrierFields() {
-    const provider = declarationForm.elements.provider.value;
-    const carrier = carrierDeclarations.carriers.get(provider);
-    const panel = byId('carrier-header');
-    const grid = byId('carrier-header-fields');
-    grid.replaceChildren();
-    panel.hidden = !carrier;
-    if (!carrier) return;
-    byId('carrier-header-title').textContent = `${provider} · 本票寄送信息`;
-    const defaults = carrierDefaults()[carrier.id] || {};
-    for (const field of carrier.fields) {
-      const label = document.createElement('label');
-      label.textContent = field.label + (field.required ? ' *' : '');
-      if (field.wide) label.className = 'carrier-wide';
-      const dynamicOptions = field.name === 'service';
-      const input = document.createElement(dynamicOptions || field.options ? 'select' : 'input');
-      input.name = `carrier_${field.name}`;
-      input.setAttribute('aria-label', field.label);
-      if (field.required) input.setAttribute('aria-required', 'true');
-      if (input.tagName === 'SELECT') {
-        input.append(new Option(dynamicOptions ? '加载服务类型中…' : '请选择', ''));
-        for (const value of field.options || []) input.append(new Option(value, value));
-      } else {
-        input.maxLength = field.country ? 2 : field.wide ? 500 : 120;
+  function showCarrierProfileNote() {
+    const carrier = carrierDeclarations.carriers.get(declarationForm.elements.provider.value);
+    const imported = importedCarrierProfiles();
+    const message = !carrier ? '选定货代后将自动带入寄送信息。'
+      : imported?.[carrier.id] ? '已采用该货代的原表默认资料。'
+        : window.erpPreviewCarrierProfiles?.[carrier.id] ? '测试站当前使用示例寄送资料。导入原表默认资料后可用实际数据测试。'
+          : '请先在产品信息表导入货代默认资料。';
+    byId('carrier-profile-note').textContent = message;
+  }
+
+  function validateCarrierProfile(carrier, profile) {
+    const normalized = Object.fromEntries([...carrier.requiredDefaults, ...carrier.optionalDefaults].map((key) => {
+      const value = profile?.[key];
+      if (value != null && typeof value !== 'string' && !Number.isFinite(value)) {
+        throw new Error('货代默认资料格式不正确。');
       }
-      input.value = defaults[field.name] || '';
-      if (dynamicOptions) {
-        carrierDeclarations.loadServices().then((all) => {
-          if (!input.isConnected) return;
-          input.replaceChildren(new Option('请选择服务类型', ''), ...all[carrier.id].map((service) => new Option(service, service)));
-          input.value = defaults.service || '';
-        }).catch((error) => {
-          if (input.isConnected) {
-            input.replaceChildren(new Option('服务类型加载失败', ''));
-            setMessage('declaration-error', error.message);
-          }
-        });
-      }
-      label.append(input);
-      grid.append(label);
+      return [key, value ?? ''];
+    }));
+    if (carrier.requiredDefaults.some((key) => !String(normalized[key]).trim()) ||
+      !/^[a-z]{2}$/i.test(normalized.receiverCountry)) {
+      throw new Error('货代默认资料不完整，请使用从原表提取的资料文件。');
     }
+    return normalized;
   }
 
-  function readCarrierHeader(carrier, fields) {
-    const header = {};
-    for (const field of carrier.fields) {
-      const value = fields.get(`carrier_${field.name}`).trim();
-      if (field.required && !value) throw new Error(`请填写${field.label}。`);
-      if (field.country && !/^[A-Z]{2}$/i.test(value)) throw new Error('收件人国家请输入两位字母代码。');
-      header[field.name] = field.country ? value.toUpperCase() : value;
-    }
-    return header;
-  }
-
-  function saveCarrierDefaults(carrier, header) {
-    const all = carrierDefaults();
-    all[carrier.id] = Object.fromEntries(carrier.fields.filter((field) => !field.once)
-      .map((field) => [field.name, header[field.name]]));
+  carrierProfileInput.addEventListener('change', async () => {
+    const file = carrierProfileInput.files[0];
+    if (!file) return;
     try {
-      localStorage.setItem(carrierDefaultsKey, JSON.stringify(all));
+      if (file.size > 65536) throw new Error('文件过大');
+      const data = JSON.parse(await file.text());
+      if (data?.version !== 1) throw new Error('版本不匹配');
+      const profiles = Object.fromEntries([...carrierDeclarations.carriers.values()].map((carrier) =>
+        [carrier.id, validateCarrierProfile(carrier, data.carriers?.[carrier.id])]));
+      localStorage.setItem(carrierDefaultsKey, JSON.stringify(profiles));
+      setMessage('product-status');
+      showNotice('已导入商达和铁盒子的原表默认资料。');
     } catch {
-      // 下载可用时，浏览器禁止保存常用资料不影响本次导出。
+      setMessage('product-status', '导入失败。请选择「货代原表默认资料.json」，并确认浏览器允许保存站点数据。');
+    } finally {
+      carrierProfileInput.value = '';
     }
-  }
+  });
+  byId('carrier-profile-import').addEventListener('click', () => carrierProfileInput.click());
 
   function declarationShipmentRecords() {
     return mergeShipmentRecords(readShipmentList(storageKey), readShipmentList(editedBaseKey), readShipmentList(deletedBaseKey));
@@ -621,7 +607,9 @@
       if (items.reduce((sum, item) => sum + item.cartons, 0) > 5000) {
         throw new Error('本次超过 5000 箱，请分批下载。');
       }
-      const header = readCarrierHeader(carrier, fields);
+      const profile = importedCarrierProfiles()?.[carrier.id] || window.erpPreviewCarrierProfiles?.[carrier.id];
+      if (!profile) throw new Error('请先在产品信息表导入货代默认资料。');
+      const header = validateCarrierProfile(carrier, profile);
       shipping.channel = header.service;
       const template = await carrierDeclarations.loadTemplate(carrier);
       const orderNumbers = await allocateOrderNumbers(items.length);
@@ -651,7 +639,6 @@
       }
       if (createShipment && !linkedShipment) linkedShipment = createDeclarationShipment(items, shipping);
       download(archive.content, archive.type, archive.name);
-      saveCarrierDefaults(carrier, header);
     } catch (error) {
       const message = error instanceof DOMException ? '无法生成报关单，请检查浏览器站点存储后重试。' : error.message;
       setMessage('declaration-error', linkedShipment ? `货件已创建。${message}` : message);
@@ -678,7 +665,7 @@
   byId('product-add').addEventListener('click', () => openProductForm());
   openDeclarationButton.addEventListener('click', openDeclarationForm);
   declarationForm.addEventListener('input', () => setMessage('declaration-error'));
-  declarationForm.elements.provider.addEventListener('change', renderCarrierFields);
+  declarationForm.elements.provider.addEventListener('change', showCarrierProfileNote);
   document.querySelectorAll('.product-dialog [data-close-dialog]').forEach((button) => {
     button.addEventListener('click', () => button.closest('dialog').close());
   });

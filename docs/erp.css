@@ -70,10 +70,6 @@
 .product-entry-grid textarea { resize: vertical; }
 .product-dimensions { margin: 16px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
 .product-dimensions .product-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.carrier-header .product-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.carrier-header .carrier-wide { grid-column: 1 / -1; }
-.carrier-header :is(input, select) { min-width: 0; width: 100%; }
-.carrier-header p { color: var(--muted); font-size: 13px; }
 .product-dialog .table-wrap { margin-top: 12px; }
 .product-dialog .dialog-actions { justify-content: flex-end; margin-top: 18px; }
 .declaration-table { min-width: 400px; }
@@ -84,7 +80,7 @@
 @media (max-width: 520px) {
   .product-dialog { padding: 16px; }
   .product-fields { grid-template-columns: minmax(0, 1fr); }
-  .product-entry-grid, .carrier-header .product-fields { grid-template-columns: minmax(0, 1fr); }
+  .product-entry-grid { grid-template-columns: minmax(0, 1fr); }
   .declaration-table { min-width: 0; table-layout: fixed; }
   .declaration-table :is(th, td) { padding-inline: 7px; }
   .declaration-table th:nth-child(3) { width: 30%; }

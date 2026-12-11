@@ -7,15 +7,8 @@
   const typesNs = 'http://schemas.openxmlformats.org/package/2006/content-types';
   const drawingNs = 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing';
   const graphicNs = 'http://schemas.openxmlformats.org/drawingml/2006/main';
-  const sharedFields = [
-    { name: 'service', label: '服务类型', required: true },
-    { name: 'customsMethod', label: '报关方式', required: true, options: ['买单报关', '报关退税'] },
-    { name: 'receiverName', label: '收件人姓名', required: true },
-    { name: 'receiverCompany', label: '收件人公司' },
-    { name: 'receiverAddress', label: '收件人地址一', required: true, wide: true },
-    { name: 'receiverCity', label: '收件人城市', required: true },
-    { name: 'receiverPostcode', label: '收件人邮编', required: true },
-    { name: 'receiverCountry', label: '收件人国家二字代码', required: true, country: true },
+  const sharedDefaults = [
+    'service', 'customsMethod', 'receiverName', 'receiverAddress', 'receiverCity', 'receiverPostcode', 'receiverCountry',
   ];
   const requiredProducts = [
     ['englishName', '英文品名'], ['purposeZh', '中文用途'], ['purposeEn', '英文用途'],
@@ -25,45 +18,35 @@
   const carriers = new Map([
     ['商达', {
       id: 'shangda', firstRow: 14, pictureColumn: 16, pictureWidth: 78,
-      fields: [
-        ...sharedFields,
-        { name: 'dpid', label: 'DPID', required: true },
-        { name: 'identification', label: '识别号', once: true },
-        { name: 'storeId', label: '店铺编号' },
-        { name: 'remark', label: '备注', once: true, wide: true },
-      ],
+      requiredDefaults: [...sharedDefaults, 'dpid'],
+      optionalDefaults: ['receiverCompany', 'identification', 'storeId', 'remark', 'clearanceMethod', 'taxMethod', 'insurance', 'insuranceCurrency'],
       required: [...requiredProducts, ['unitWeight', '单件重量'], ['liquid', '液体'], ['powder', '粉末'], ['dangerous', '危险品']],
       header: (item, form) => ({
         B1: item.orderNo, B2: form.dpid, B3: form.identification, B4: form.service,
         B6: form.receiverName, B7: form.receiverCompany, B8: form.receiverAddress,
         B9: form.receiverCity, B10: form.receiverPostcode, B11: form.receiverCountry, B12: item.cartons,
         F1: item.battery, F2: item.magnet, F3: item.liquid, F4: item.powder,
-        F5: item.dangerous, F6: form.customsMethod, F11: form.remark, K1: form.storeId,
+        F5: item.dangerous, F6: form.customsMethod, F7: form.clearanceMethod, F8: form.taxMethod,
+        F9: form.insurance, F10: form.insuranceCurrency, F11: form.remark, K1: form.storeId,
       }),
       detail: (item, _form, box) => [
         `${box}--${box}`, item.cartonGrossWeight, item.lengthCm, item.widthCm, item.heightCm,
-        item.englishName, item.name, item.sku, item.declaredUnitPrice, item.unitsPerCarton,
+        item.englishName, item.name, item.skuCode || item.sku, item.declaredUnitPrice, item.unitsPerCarton,
         item.material, item.hsCode, `${item.purposeZh} / ${item.purposeEn}`, item.brand,
         item.model, item.unitWeight, null, item.battery,
       ],
     }],
     ['铁盒子', {
       id: 'tiehezi', firstRow: 21, pictureColumn: 17, pictureWidth: 105, warehouseLookup: true,
-      fields: [
-        ...sharedFields.map((field) => field.name === 'receiverCompany' ? { ...field, required: true } : field),
-        { name: 'warehouseCode', label: 'FBA / 平台仓库代码', required: true },
-        { name: 'receiverState', label: '收件人省 / 州', required: true },
-        { name: 'receiverPhone', label: '收件人电话', required: true },
-        { name: 'poNumber', label: '本票 PO Number / Store ID', required: true, once: true },
-        { name: 'remark', label: '备注', once: true, wide: true },
-      ],
+      requiredDefaults: [...sharedDefaults, 'receiverCompany', 'warehouseCode', 'receiverState', 'receiverPhone', 'poNumber', 'currency'],
+      optionalDefaults: ['remark'],
       required: [...requiredProducts, ['materialEn', '英文材质']],
       header: (item, form) => ({
         B2: item.orderNo, B3: form.service, B4: form.customsMethod, B5: item.battery,
         B6: item.magnet, B7: form.remark, B9: form.warehouseCode, B10: form.receiverName,
         B11: form.receiverCompany, B12: form.receiverAddress, B13: form.receiverCity,
         B14: form.receiverState, B15: form.receiverPostcode, B16: form.receiverCountry,
-        B17: form.receiverPhone, B18: 'USD', B19: item.cartons,
+        B17: form.receiverPhone, B18: form.currency, B19: item.cartons,
       }),
       detail: (item, form, box) => [
         box, form.poNumber, item.englishName, item.name, item.hsCode, item.materialEn, item.material,
@@ -77,21 +60,12 @@
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
   const templates = new Map();
-  let services;
 
   function readAsset(path, method) {
     return fetch(path).then((response) => {
       if (!response.ok) throw new Error('货代模板加载失败，请刷新后重试。');
       return response[method]();
     });
-  }
-
-  function loadServices() {
-    services ??= readAsset('./declaration-templates/services.json', 'json').catch((error) => {
-      services = null;
-      throw error;
-    });
-    return services;
   }
 
   function loadTemplate(carrier) {
@@ -267,5 +241,5 @@
     return window.fflate.zipSync(parts, { level: 6 });
   }
 
-  window.carrierDeclarations = { carriers, loadServices, loadTemplate, buildWorkbook };
+  window.carrierDeclarations = { carriers, loadTemplate, buildWorkbook };
 })();

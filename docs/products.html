@@ -4,12 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>产品管理 | 美客多ERP系统</title>
-  <link rel="stylesheet" href="./styles.css?v=preview-627679c" />
-  <link rel="stylesheet" href="./erp.css?v=preview-627679c" />
-  <script src="./shipment-data.js?v=preview-627679c" defer></script>
+  <link rel="stylesheet" href="./styles.css?v=preview-5fb6e25" />
+  <link rel="stylesheet" href="./erp.css?v=preview-5fb6e25" />
+  <script src="./shipment-data.js?v=preview-5fb6e25" defer></script>
   <script src="./vendor/fflate-0.8.3.umd.js" defer></script>
-  <script src="./carrier-declarations.js?v=preview-627679c" defer></script>
-  <script src="./product-catalog.js?v=preview-627679c" defer></script>
+  <script src="./carrier-declarations.js?v=preview-5fb6e25" defer></script>
+  <script src="./preview-carrier-profiles.js?v=preview-5fb6e25" defer></script>
+  <script src="./product-catalog.js?v=preview-5fb6e25" defer></script>
   <link rel="stylesheet" href="./preview.css" />
 </head>
 <body>
@@ -22,8 +23,10 @@
     <section aria-label="产品信息表">
       <div class="panel">
         <div class="product-toolbar">
-          <input id="product-search" type="search" aria-label="搜索产品" placeholder="搜索 SKU、品名、描述或海关编码" />
+          <input id="product-search" type="search" aria-label="搜索产品" placeholder="搜索 SKU、编码、品名或海关编码" />
           <div class="product-actions">
+            <input id="carrier-profile-file" type="file" accept=".json,application/json" hidden />
+            <button id="carrier-profile-import" type="button" class="ghost-btn">导入货代默认资料</button>
             <button id="product-add" type="button" class="ghost-btn">新增产品</button>
             <button id="declaration-open" type="button" class="primary-btn" disabled>生成报关单</button>
           </div>
@@ -43,6 +46,7 @@
                 <th scope="col"><input id="product-select-all" type="checkbox" aria-label="勾选当前搜索结果" /></th>
                 <th scope="col">SKU 图片</th>
                 <th scope="col">SKU</th>
+                <th scope="col">SKU 编码</th>
                 <th scope="col">品名及描述</th>
                 <th scope="col">材质</th>
                 <th scope="col">用途</th>
@@ -65,6 +69,7 @@
         <h3 id="product-dialog-title">新增产品</h3>
         <div class="product-fields product-entry-grid">
           <label>SKU<input name="sku" maxlength="80" required autofocus /></label>
+          <label>SKU 编码<input name="skuCode" maxlength="80" placeholder="留空时沿用 SKU" /></label>
           <label>中文品名<input name="name" maxlength="120" required /></label>
           <label>英文品名<input name="englishName" maxlength="120" /></label>
           <label>中文材质<input name="material" maxlength="120" required /></label>
@@ -81,11 +86,11 @@
           <label>箱高（cm）<input name="heightCm" type="number" min="0.01" max="100000" step="0.01" required /></label>
           <label>单箱毛重（kg）<input name="cartonGrossWeight" type="number" min="0.001" max="999999" step="0.001" /></label>
           <label>单件重量（kg）<input name="unitWeight" type="number" min="0.001" max="999999" step="0.001" /></label>
-          <label>带电<select name="battery"><option value="">请选择</option><option>否</option><option>是</option></select></label>
-          <label>带磁<select name="magnet"><option value="">请选择</option><option>否</option><option>是</option></select></label>
-          <label>液体<select name="liquid"><option value="">请选择</option><option>否</option><option>是</option></select></label>
-          <label>粉末<select name="powder"><option value="">请选择</option><option>否</option><option>是</option></select></label>
-          <label>危险品<select name="dangerous"><option value="">请选择</option><option>否</option><option>是</option></select></label>
+          <label>带电<select name="battery"><option>否</option><option>是</option></select></label>
+          <label>带磁<select name="magnet"><option>否</option><option>是</option></select></label>
+          <label>液体<select name="liquid"><option>否</option><option>是</option></select></label>
+          <label>粉末<select name="powder"><option>否</option><option>是</option></select></label>
+          <label>危险品<select name="dangerous"><option>否</option><option>是</option></select></label>
           <label class="product-entry-wide">产品描述
             <textarea name="description" rows="3" maxlength="1000"></textarea>
           </label>
@@ -119,12 +124,7 @@
             <label>平台<select name="platform" aria-label="平台"></select></label>
             <label>物流商单号（选填）<input name="trackingNo" maxlength="100" placeholder="还没有单号可稍后补录" /></label>
           </div>
-          <p>选定货代后，下载使用该货代原模板生成的报关单。多个 SKU 合并为一个货件。</p>
-        </fieldset>
-        <fieldset id="carrier-header" class="product-dimensions carrier-header" hidden>
-          <legend id="carrier-header-title">本票寄送信息</legend>
-          <p>客户订单号按北京时间的年月日加三位流水号生成。下次会沿用上次填写的常用收件资料。</p>
-          <div class="product-fields" id="carrier-header-fields"></div>
+          <p id="carrier-profile-note">寄送信息自动沿用所选货代的默认资料。多个 SKU 合并为一个货件。</p>
         </fieldset>
         <div class="table-wrap">
           <table class="declaration-table" aria-label="报关箱数">
