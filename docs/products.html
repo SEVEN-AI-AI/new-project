@@ -4,13 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>产品管理 | 美客多ERP系统</title>
-  <link rel="stylesheet" href="./styles.css?v=preview-46422a2" />
-  <link rel="stylesheet" href="./erp.css?v=preview-46422a2" />
-  <script src="./shipment-data.js?v=preview-46422a2" defer></script>
+  <link rel="stylesheet" href="./styles.css?v=preview-f9be36d" />
+  <link rel="stylesheet" href="./erp.css?v=preview-f9be36d" />
+  <script src="./shipment-data.js?v=preview-f9be36d" defer></script>
   <script src="./vendor/fflate-0.8.3.umd.js" defer></script>
-  <script src="./carrier-declarations.js?v=preview-46422a2" defer></script>
-  <script src="./preview-carrier-profiles.js?v=preview-46422a2" defer></script>
-  <script src="./product-catalog.js?v=preview-46422a2" defer></script>
+  <script src="./carrier-declarations.js?v=preview-f9be36d" defer></script>
+  <script src="./preview-carrier-profiles.js?v=preview-f9be36d" defer></script>
+  <script src="./product-catalog.js?v=preview-f9be36d" defer></script>
   <link rel="stylesheet" href="./preview.css" />
 </head>
 <body>
@@ -26,6 +26,7 @@
           <input id="product-search" type="search" aria-label="搜索产品" placeholder="搜索 SKU、编码、品名或海关编码" />
           <div class="product-actions">
             <button id="product-add" type="button" class="ghost-btn">新增产品</button>
+            <button id="product-delete-selected" type="button" class="ghost-btn" disabled>批量删除</button>
             <button id="declaration-open" type="button" class="primary-btn" disabled>生成报关单</button>
           </div>
         </div>
@@ -129,9 +130,9 @@
         <fieldset id="carrier-header" class="product-dimensions" hidden>
           <legend id="carrier-header-title">本票寄送信息</legend>
           <div class="product-fields carrier-fields">
-            <label class="carrier-wide">地址库<select name="savedAddress" aria-label="地址库"></select></label>
+            <label class="carrier-wide">地址库 / 收件人<select name="savedAddress" aria-label="地址库"></select></label>
           </div>
-          <div class="product-actions carrier-actions">
+          <div id="carrier-address-actions" class="product-actions carrier-actions">
             <input id="carrier-profile-file" type="file" accept=".csv,.json,text/csv,application/json" hidden />
             <button id="carrier-profile-import" type="button" class="ghost-btn">导入地址库</button>
             <button id="carrier-address-example" type="button" class="ghost-btn">下载地址导入模板</button>

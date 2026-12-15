@@ -76,6 +76,7 @@
 #carrier-address-name { margin-bottom: 10px; }
 #carrier-template-status { overflow-wrap: anywhere; }
 .product-dialog .table-wrap { margin-top: 12px; }
+.product-row-actions { white-space: nowrap; }
 .product-dialog .dialog-actions { justify-content: flex-end; margin-top: 18px; }
 .declaration-table { min-width: 400px; }
 .declaration-table td { vertical-align: middle; overflow-wrap: anywhere; }

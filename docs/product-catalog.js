@@ -10,6 +10,7 @@
   const search = byId('product-search');
   const selectAll = byId('product-select-all');
   const openDeclarationButton = byId('declaration-open');
+  const deleteSelectedButton = byId('product-delete-selected');
   const productDialog = byId('product-dialog');
   const productForm = byId('product-form');
   const declarationDialog = byId('declaration-dialog');
@@ -229,6 +230,26 @@
     renderProducts();
   }
 
+  async function deleteProducts(skus) {
+    if (!skus.length || !window.confirm(skus.length === 1
+      ? `确定删除 SKU ${skus[0]}？此操作无法撤销。`
+      : `确定删除已勾选的 ${skus.length} 个 SKU？包含搜索结果外已勾选的产品，此操作无法撤销。`)) return;
+    try {
+      const db = await catalogDatabase;
+      await new Promise((resolve, reject) => {
+        const transaction = db.transaction('products', 'readwrite');
+        const records = transaction.objectStore('products');
+        transaction.oncomplete = resolve;
+        transaction.onabort = () => reject(transaction.error);
+        for (const sku of skus) records.delete(sku);
+      });
+      await refreshProducts();
+      showNotice(`已删除 ${skus.length} 个 SKU。`);
+    } catch {
+      setMessage('product-status', '删除失败，请检查浏览器的站点存储设置后重试。');
+    }
+  }
+
   function visibleProducts() {
     const query = search.value.trim().toLowerCase();
     return products.filter((product) =>
@@ -243,6 +264,7 @@
     selectAll.checked = visible.length > 0 && visibleSelected === visible.length;
     selectAll.indeterminate = visibleSelected > 0 && !selectAll.checked;
     openDeclarationButton.disabled = selectedSkus.size === 0;
+    deleteSelectedButton.disabled = selectedSkus.size === 0;
     byId('product-count').textContent = `共 ${products.length} 个产品，已选 ${selectedSkus.size} 个 SKU`;
   }
 
@@ -306,7 +328,15 @@
       edit.textContent = '编辑';
       edit.setAttribute('aria-label', `编辑 ${product.sku}`);
       edit.addEventListener('click', () => openProductForm(product));
-      row.insertCell().append(edit);
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'ghost-btn';
+      remove.textContent = '删除';
+      remove.setAttribute('aria-label', `删除 ${product.sku}`);
+      remove.addEventListener('click', () => deleteProducts([product.sku]));
+      const actions = row.insertCell();
+      actions.className = 'product-row-actions';
+      actions.append(edit, ' ', remove);
       rows.append(row);
     }
     if (!visible.length) {
@@ -502,7 +532,13 @@
   }
 
   function defaultProfile(carrier) {
-    return importedCarrierProfiles()?.[carrier.id] || exampleProfile(carrier) || {};
+    return {
+      service: carrier.id === 'shangda' ? '美墨线-普货' : '美转墨-普线S1',
+      customsMethod: '买单报关',
+      ...exampleProfile(carrier),
+      ...(carrier.id === 'shangda' ? { dpid: '001' } : {}),
+      ...importedCarrierProfiles()?.[carrier.id],
+    };
   }
 
   function lastAddresses() {
@@ -516,6 +552,7 @@
   function renderAddressOptions(carrier, keep) {
     const select = declarationForm.elements.savedAddress;
     const options = [new Option('手动填写地址', '')];
+    if (carrier.id === 'shangda') options.unshift(new Option('MXRC03（默认）', 'warehouse-default'));
     if (importedCarrierProfiles()?.[carrier.id]) options.push(new Option('原表默认地址', 'original'));
     if (exampleProfile(carrier)) options.push(new Option('测试示例地址', 'example'));
     for (const entry of addressBook()) options.push(new Option(entry.name, `saved:${entry.name}`));
@@ -526,7 +563,10 @@
   function fillAddress() {
     const carrier = currentCarrier();
     const choice = declarationForm.elements.savedAddress.value;
-    const profile = choice === 'original' ? importedCarrierProfiles()?.[carrier.id]
+    const profile = choice.startsWith('warehouse:')
+      ? declarationWarehouses.find((row) => choice === `warehouse:${row.warehouseCode}`)
+      : choice === 'warehouse-default' ? { ...defaultProfile(carrier), ...carrierDeclarations.defaultWarehouse }
+      : choice === 'original' ? importedCarrierProfiles()?.[carrier.id]
       : choice === 'example' ? exampleProfile(carrier)
         : addressBook().find((entry) => choice === `saved:${entry.name}`);
     for (const [key] of carrierDeclarations.addressFields) {
@@ -538,10 +578,39 @@
     setMessage('carrier-address-status');
   }
 
+  let declarationWarehouses = [];
+  let warehouseRequest = 0;
+
+  async function loadWarehouseOptions(carrier) {
+    const request = ++warehouseRequest;
+    const select = declarationForm.elements.savedAddress;
+    select.replaceChildren(new Option('正在读取原表收件人…', ''));
+    select.disabled = true;
+    try {
+      const stored = await readStored('declarationTemplates', carrier.id);
+      const template = stored?.bytes || await carrierDeclarations.loadTemplate(carrier);
+      const addresses = carrierDeclarations.warehouseAddresses(template);
+      if (request !== warehouseRequest || currentCarrier() !== carrier) return;
+      declarationWarehouses = addresses;
+      if (!addresses.length) throw new Error('原模板的墨西哥平台仓库地址表没有可选收件人。');
+      select.replaceChildren(...addresses.map((row) => new Option(
+        row.receiverName === row.warehouseCode ? row.receiverName : `${row.receiverName}（${row.warehouseCode}）`,
+        `warehouse:${row.warehouseCode}`,
+      )));
+      if (addresses.some((row) => row.warehouseCode === 'MXRC03')) select.value = 'warehouse:MXRC03';
+      select.disabled = false;
+      fillAddress();
+    } catch (error) {
+      if (request !== warehouseRequest || currentCarrier() !== carrier) return;
+      setMessage('carrier-address-status', error.message);
+    }
+  }
+
   async function showTemplateStatus(carrier) {
     const template = await readStored('declarationTemplates', carrier.id).catch(() => null);
     if (currentCarrier() !== carrier) return;
     byId('carrier-template-status').textContent = template ? `已导入 ${template.name}`
+      : carrier.id === 'tiehezi' ? '内置 MXRC03。导入原版模板后可选择原表中的其他收件人。'
       : exampleProfile(carrier) ? '当前为测试模板。使用原表附页时请导入原版模板。'
         : '请先导入此货代的原版模板（XLSX）。';
   }
@@ -553,6 +622,10 @@
     grid.replaceChildren();
     panel.hidden = !carrier;
     if (!carrier) return;
+    const linked = carrier.id === 'tiehezi';
+    byId('carrier-address-actions').hidden = linked;
+    byId('carrier-address-name').hidden = true;
+    declarationForm.elements.savedAddress.disabled = false;
     byId('carrier-header-title').textContent = `${declarationForm.elements.provider.value} · 本票寄送信息`;
     const defaults = defaultProfile(carrier);
     for (const [key, name] of carrierDeclarations.headerFields) {
@@ -581,13 +654,18 @@
       } else {
         input.maxLength = key === 'receiverCountry' ? 2 : label.className ? 500 : 120;
         if (key === 'receiverCountry') input.pattern = '[A-Za-z]{2}';
+        if (linked && (key.startsWith('receiver') || key === 'warehouseCode')) input.readOnly = true;
       }
       input.value = textValue(defaults[key]);
       label.append(input);
       grid.append(label);
     }
-    renderAddressOptions(carrier, lastAddresses()[carrier.id]);
-    fillAddress();
+    if (linked) {
+      loadWarehouseOptions(carrier);
+    } else {
+      renderAddressOptions(carrier, lastAddresses()[carrier.id] ?? 'warehouse-default');
+      fillAddress();
+    }
     byId('carrier-template-status').textContent = '';
     showTemplateStatus(carrier);
   }
@@ -721,6 +799,7 @@
         transaction.onabort = () => reject(transaction.error);
       });
       showTemplateStatus(carrier);
+      if (currentCarrier() === carrier && carrier.id === 'tiehezi') await loadWarehouseOptions(carrier);
     } catch {
       if (currentCarrier() === carrier) setMessage('declaration-error', '导入失败。请选择当前货代的 ERP 原版模板（XLSX，最大 12 MB）。');
     } finally {
@@ -861,8 +940,19 @@
       const example = exampleProfile(carrier);
       const usingExample = example && fields.get('savedAddress') === 'example' &&
         carrierDeclarations.addressFields.every(([key]) => textValue(header[key]) === textValue(example[key]));
-      if (!stored && !usingExample) throw new Error('使用自己的地址前，请先导入当前货代的原版模板。');
+      const usingDefault = fields.get('savedAddress') === 'warehouse-default' &&
+        Object.entries(carrierDeclarations.defaultWarehouse).every(([key, value]) =>
+          key === 'warehouseCode' || key === 'receiverState' || header[key] === value);
+      if (!stored && !usingExample && !(example && (usingDefault || carrier.id === 'tiehezi'))) {
+        throw new Error('使用自己的地址前，请先导入当前货代的原版模板。');
+      }
       const template = stored?.bytes || await carrierDeclarations.loadTemplate(carrier);
+      if (carrier.id === 'tiehezi') {
+        const warehouse = carrierDeclarations.warehouseAddresses(template)
+          .find((row) => row.warehouseCode === header.warehouseCode);
+        if (!warehouse) throw new Error('请选择原模板中的收件人。');
+        Object.assign(header, warehouse);
+      }
       const orderNumbers = await allocateOrderNumbers(shipping.store, items.length);
       items.forEach((item, index) => { item.orderNo = orderNumbers[index]; });
       const files = [];
@@ -915,6 +1005,7 @@
     selectAll.focus();
   });
   byId('product-add').addEventListener('click', () => openProductForm());
+  deleteSelectedButton.addEventListener('click', () => deleteProducts([...selectedSkus]));
   openDeclarationButton.addEventListener('click', openDeclarationForm);
   declarationForm.addEventListener('input', () => setMessage('declaration-error'));
   declarationForm.elements.provider.addEventListener('change', updateCarrierForm);

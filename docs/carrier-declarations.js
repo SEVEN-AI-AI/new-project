@@ -21,6 +21,15 @@
   ];
   const addressFields = headerFields.filter(([key]) =>
     key.startsWith('receiver') || key === 'warehouseCode' || key === 'dpid');
+  const warehouseFields = [
+    'warehouseCode', 'receiverName', 'receiverCompany', 'receiverAddress', 'receiverCity',
+    'receiverState', 'receiverPostcode', 'receiverCountry', 'receiverPhone',
+  ];
+  const defaultWarehouse = {
+    warehouseCode: 'MXRC03', receiverName: 'MXRC03', receiverCompany: 'MXRC03',
+    receiverAddress: 'Vialidad Cola de Caballo S/N, Rancho Nuevo la Virgen, Cuautitlan, Estado De México. ZIP CODE: 54800',
+    receiverCity: 'Cuautitlan', receiverState: 'Estado De México', receiverPostcode: '54800', receiverCountry: 'MX',
+  };
   const requiredProducts = [
     ['englishName', '英文品名'], ['purposeZh', '中文用途'], ['purposeEn', '英文用途'],
     ['brand', '品牌'], ['model', '型号'], ['declaredUnitPrice', '单件申报单价'],
@@ -51,15 +60,12 @@
     ['铁盒子', {
       id: 'tiehezi', firstRow: 21, pictureColumn: 17, pictureWidth: 105,
       sheetNames: ['出货信息表', '服务类型', '墨西哥平台仓库地址', '备注'],
-      requiredDefaults: [...sharedDefaults, 'receiverCompany', 'warehouseCode', 'receiverState', 'receiverPhone', 'poNumber', 'currency'],
-      optionalDefaults: ['remark'],
+      requiredDefaults: [...sharedDefaults, 'receiverCompany', 'warehouseCode', 'receiverState', 'poNumber', 'currency'],
+      optionalDefaults: ['remark', 'receiverPhone'],
       required: [...requiredProducts, ['materialEn', '英文材质']],
       header: (item, form) => ({
         B2: item.orderNo, B3: form.service, B4: form.customsMethod, B5: item.battery,
-        B6: item.magnet, B7: form.remark, B9: form.warehouseCode, B10: form.receiverName,
-        B11: form.receiverCompany, B12: form.receiverAddress, B13: form.receiverCity,
-        B14: form.receiverState, B15: form.receiverPostcode, B16: form.receiverCountry,
-        B17: form.receiverPhone, B18: form.currency, B19: item.cartons,
+        B6: item.magnet, B7: form.remark, B9: form.warehouseCode, B18: form.currency, B19: item.cartons,
       }),
       detail: (item, form, box) => [
         box, form.poNumber, item.englishName, item.name, item.hsCode, item.materialEn, item.material,
@@ -100,21 +106,41 @@
     return services;
   }
 
-  function mainWorksheet(parts) {
+  function worksheet(parts, name) {
     const workbook = parse(parts['xl/workbook.xml']);
     const sheets = Array.from(workbook.getElementsByTagNameNS(sheetNs, 'sheet'));
     const rels = parse(parts['xl/_rels/workbook.xml.rels']);
-    const mainRelationship = Array.from(rels.documentElement.children).find((rel) =>
-      rel.getAttribute('Id') === sheets[0]?.getAttributeNS(officeRelNs, 'id'));
-    const target = mainRelationship?.getAttribute('Target');
+    const sheet = name ? sheets.find((sheet) => sheet.getAttribute('name') === name) : sheets[0];
+    const relationship = Array.from(rels.documentElement.children).find((rel) =>
+      rel.getAttribute('Id') === sheet?.getAttributeNS(officeRelNs, 'id'));
+    const target = relationship?.getAttribute('Target');
     const path = target?.startsWith('/') ? target.slice(1) : `xl/${target}`;
     if (!/^xl\/worksheets\/sheet\d+\.xml$/.test(path) || !parts[path]) throw new Error('无法读取申报主表。');
     return { path, sheets };
   }
 
+  function warehouseAddresses(template) {
+    const parts = window.fflate.unzipSync(new Uint8Array(template));
+    const { path } = worksheet(parts, '墨西哥平台仓库地址');
+    const strings = parts['xl/sharedStrings.xml']
+      ? Array.from(parse(parts['xl/sharedStrings.xml']).getElementsByTagNameNS(sheetNs, 'si'), (item) => item.textContent)
+      : [];
+    const rows = parse(parts[path]).getElementsByTagNameNS(sheetNs, 'row');
+    return Array.from(rows).slice(1).map((row) => {
+      const cells = new Map(Array.from(row.children, (cell) => {
+        const value = cell.getElementsByTagNameNS(sheetNs, 'v')[0]?.textContent;
+        const type = cell.getAttribute('t');
+        return [cell.getAttribute('r').replace(/\d+$/, ''),
+          type === 's' ? strings[Number(value)] : type === 'inlineStr' ? cell.textContent : value];
+      }));
+      return Object.fromEntries(warehouseFields.map((key, index) =>
+        [key, cells.get(String.fromCharCode(65 + index)) || '']));
+    }).filter((row) => row.warehouseCode && row.receiverName);
+  }
+
   function checkTemplate(carrier, template) {
     const parts = window.fflate.unzipSync(new Uint8Array(template));
-    const { path, sheets } = mainWorksheet(parts);
+    const { path, sheets } = worksheet(parts);
     const names = sheets.map((sheet) => sheet.getAttribute('name'));
     const sheet = parse(parts[path]);
     const detailRow = sheet.getElementsByTagNameNS(sheetNs, 'row');
@@ -243,12 +269,32 @@
 
   async function buildWorkbook(carrier, template, item, form) {
     const parts = window.fflate.unzipSync(new Uint8Array(template));
-    const { path: sheetPath } = mainWorksheet(parts);
+    const { path: sheetPath } = worksheet(parts);
     const document = parse(parts[sheetPath]);
     const rowList = document.getElementsByTagNameNS(sheetNs, 'sheetData')[0];
     const rows = new Map([...rowList.children].map((row) => [Number(row.getAttribute('r')), row]));
     for (const [address, value] of Object.entries(carrier.header(item, form))) {
       writeCell(document, rows.get(Number(address.slice(1))), address, value);
+    }
+    if (carrier.id === 'tiehezi') {
+      for (const [index, key] of warehouseFields.slice(1).entries()) {
+        const number = 10 + index;
+        const address = `B${number}`;
+        const row = rows.get(number);
+        let cell = [...row.children].find((element) => element.getAttribute('r') === address);
+        if (!cell) {
+          writeCell(document, row, address, ' ');
+          cell = [...row.children].find((element) => element.getAttribute('r') === address);
+        }
+        const original = cell.getElementsByTagNameNS(sheetNs, 'f')[0]?.textContent;
+        const formula = original || (number === 17
+          ? 'IFERROR(VLOOKUP(B9,墨西哥平台仓库地址!A:I,9,0),",")'
+          : `IFERROR(VLOOKUP($B$9,墨西哥平台仓库地址!$A$1:$I$20,${index + 2},FALSE),"")`);
+        cell.replaceChildren();
+        cell.setAttribute('t', 'str');
+        append(document, cell, sheetNs, 'f', {}).textContent = formula;
+        append(document, cell, sheetNs, 'v', {}).textContent = form[key] || (number === 17 ? '0' : '');
+      }
     }
     const styleRows = [...rows].filter(([number]) => number >= carrier.firstRow).map(([, row]) => row);
     for (const row of styleRows) row.remove();
@@ -272,5 +318,8 @@
     return window.fflate.zipSync(parts, { level: 6 });
   }
 
-  window.carrierDeclarations = { carriers, headerFields, addressFields, loadTemplate, loadServices, checkTemplate, buildWorkbook };
+  window.carrierDeclarations = {
+    carriers, headerFields, addressFields, defaultWarehouse, warehouseAddresses,
+    loadTemplate, loadServices, checkTemplate, buildWorkbook,
+  };
 })();
