@@ -904,6 +904,7 @@
     ...goodsFlags, ['description', '产品描述'],
   ];
   const requiredImportFields = ['sku', 'name', 'material', 'hsCode', 'unitsPerCarton', 'lengthCm', 'widthCm', 'heightCm'];
+  const productImageColumn = 'SKU 图片';
   let excelLibrary;
   function loadProductExcel() {
     if (window.XLSX) return Promise.resolve(window.XLSX);
@@ -923,20 +924,21 @@
 
   async function downloadProductTemplate() {
     const excel = await loadProductExcel();
-    const sheet = excel.utils.aoa_to_sheet([importColumns.map(([, label]) => label)]);
-    sheet['!cols'] = importColumns.map(([, label]) => ({ wch: Math.max(13, label.length * 2 + 3) }));
+    const headers = [...importColumns.map(([, label]) => label), productImageColumn];
+    const sheet = excel.utils.aoa_to_sheet([headers]);
+    sheet['!cols'] = headers.map(label => ({ wch: Math.max(13, label.length * 2 + 3) }));
     // Preformat identifiers as text so Excel preserves leading zeroes.
     for (const column of ['A', 'B', 'G']) {
       for (let row = 2; row <= 501; row++) sheet[`${column}${row}`] = { t: 's', v: '', z: '@' };
     }
-    sheet['!ref'] = `A1:${excel.utils.encode_col(importColumns.length - 1)}501`;
+    sheet['!ref'] = `A1:${excel.utils.encode_col(headers.length - 1)}501`;
     const notes = excel.utils.aoa_to_sheet([
       ['填写说明'],
       ['在「产品表」第 2 行起填写，每行一个 SKU，保留第一行表头。'],
       [`必填列：${importColumns.filter(([key]) => requiredImportFields.includes(key)).map(([, label]) => label).join('、')}`],
       ['同 SKU 更新已有档案。留空的可选列沿用原值，已有 SKU 图片会保留。'],
       ['带电、带磁、液体、粉末和危险品填写「是」或「否」；新增 SKU 留空默认为「否」。'],
-      ['报关所需的 SKU 图片可在导入后点「编辑」上传，报价和重量也请按货代要求补齐。'],
+      ['在「SKU 图片」列插入 PNG 或 JPG，每行一张。悬浮图片请将左上角放在对应的 SKU 行内。'],
     ]);
     notes['!cols'] = [{ wch: 108 }];
     const book = excel.utils.book_new();
@@ -947,21 +949,22 @@
   }
 
   async function parseProductImport(file) {
-    if (file.size > 10 * 1024 * 1024) throw new Error('产品表文件不能超过 10 MB。');
+    if (file.size > 30 * 1024 * 1024) throw new Error('产品表文件不能超过 30 MB，请分批导入。');
     const excel = await loadProductExcel();
-    const book = /\.csv$/i.test(file.name)
-      ? excel.read(await file.text(), { type: 'string', raw: true })
-      : excel.read(await file.arrayBuffer(), { type: 'array' });
-    const sheet = book.Sheets['产品表'] || book.Sheets[book.SheetNames[0]];
+    const csv = /\.csv$/i.test(file.name);
+    const contents = csv ? await file.text() : await file.arrayBuffer();
+    const book = csv ? excel.read(contents, { type: 'string', raw: true }) : excel.read(contents, { type: 'array' });
+    const sheetName = book.Sheets['产品表'] ? '产品表' : book.SheetNames[0];
+    const sheet = book.Sheets[sheetName];
     const rows = excel.utils.sheet_to_json(sheet, { header: 1, raw: false, defval: '', blankrows: true });
     const labels = rows.shift()?.map(value => String(value).trim().replace(/^\uFEFF/, '')) || [];
     const columns = importColumns.map(([key, label]) => ({ key, label, index: labels.indexOf(label) }));
     const missing = columns.filter(({ key, index }) => requiredImportFields.includes(key) && index < 0);
     if (missing.length) throw new Error(`缺少必填列：${missing.map(({ label }) => label).join('、')}。`);
     const seen = new Set();
-    const records = [];
+    const records = new Map();
     for (const [index, row] of rows.entries()) {
-      if (row.every(value => !String(value).trim())) continue;
+      if (columns.every(({ index }) => !String(row[index] ?? '').trim())) continue;
       const record = {};
       for (const { key, label, index: column } of columns) {
         const value = String(row[column] ?? '').trim();
@@ -978,10 +981,20 @@
       }
       if (seen.has(record.sku)) throw new Error(`第 ${index + 2} 行 SKU ${record.sku} 重复。`);
       seen.add(record.sku);
-      records.push(record);
+      records.set(index + 2, record);
     }
-    if (!records.length) throw new Error('没有可导入的产品，请从模板第 2 行开始填写。');
-    return records;
+    if (!records.size) throw new Error('没有可导入的产品，请从模板第 2 行开始填写。');
+    if (!csv) {
+      const images = window.findProductImages(contents, sheetName, labels.indexOf(productImageColumn), records);
+      for (const [row, { image }] of images) {
+        try {
+          records.get(row).image = await resizeProductImage(new Blob([image]));
+        } catch {
+          throw new Error(`第 ${row} 行的 SKU 图片无法打开，请换成可正常预览的 PNG 或 JPG。`);
+        }
+      }
+    }
+    return [...records.values()];
   }
 
   async function importProductFile(file) {
@@ -991,7 +1004,8 @@
       const transaction = db.transaction('products', 'readwrite');
       const records = transaction.objectStore('products');
       let updated = 0;
-      transaction.oncomplete = () => resolve({ updated, added: newProducts.length - updated });
+      transaction.oncomplete = () => resolve({ updated, added: newProducts.length - updated,
+        images: newProducts.filter(product => product.image).length });
       transaction.onabort = () => reject(transaction.error || new Error('产品导入失败。'));
       for (const product of newProducts) {
         const existing = records.get(product.sku);
@@ -1018,9 +1032,9 @@
     if (!file) return;
     importButton.disabled = true;
     try {
-      const { updated, added } = await importProductFile(file);
+      const { updated, added, images } = await importProductFile(file);
       await refreshProducts();
-      showNotice(`产品表导入完成。新增 ${added} 条，更新 ${updated} 条。`);
+      showNotice(`产品表导入完成。新增 ${added} 条，更新 ${updated} 条。${images ? `已导入 ${images} 张 SKU 图片。` : ''}`);
     } catch (error) {
       setMessage('product-status', error.message);
     } finally {
