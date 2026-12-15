@@ -4,14 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>产品管理 | 美客多ERP系统</title>
-  <link rel="stylesheet" href="./styles.css?v=preview-ae8b9ef" />
-  <link rel="stylesheet" href="./erp.css?v=preview-ae8b9ef" />
-  <script src="./shipment-data.js?v=preview-ae8b9ef" defer></script>
+  <link rel="stylesheet" href="./styles.css?v=preview-e62313b" />
+  <link rel="stylesheet" href="./erp.css?v=preview-e62313b" />
+  <script src="./shipment-data.js?v=preview-e62313b" defer></script>
   <script src="./vendor/fflate-0.8.3.umd.js" defer></script>
-  <script src="./product-workbook-images.js?v=preview-ae8b9ef" defer></script>
-  <script src="./carrier-declarations.js?v=preview-ae8b9ef" defer></script>
-  <script src="./preview-carrier-profiles.js?v=preview-ae8b9ef" defer></script>
-  <script src="./product-catalog.js?v=preview-ae8b9ef" defer></script>
+  <script src="./product-workbook-images.js?v=preview-e62313b" defer></script>
+  <script src="./carrier-declarations.js?v=preview-e62313b" defer></script>
+  <script src="./preview-carrier-profiles.js?v=preview-e62313b" defer></script>
+  <script src="./product-catalog.js?v=preview-e62313b" defer></script>
   <link rel="stylesheet" href="./preview.css" />
 </head>
 <body>
@@ -25,11 +25,12 @@
       <div class="panel">
         <div class="product-toolbar">
           <input id="product-search" type="search" aria-label="搜索产品" placeholder="搜索 SKU、编码、品名或海关编码" />
+          <select id="product-category-filter" aria-label="筛选产品分类"><option value="">全部分类</option></select>
           <div class="product-actions">
+            <button id="product-categories" type="button" class="ghost-btn">管理分类</button>
             <button id="product-add" type="button" class="ghost-btn">新增产品</button>
             <button id="product-template" type="button" class="ghost-btn">下载导入模板</button>
             <button id="product-import" type="button" class="ghost-btn">导入产品表</button>
-            <input id="product-import-file" type="file" accept=".xlsx,.csv" hidden />
             <button id="product-delete-selected" type="button" class="ghost-btn" disabled>批量删除</button>
             <button id="declaration-open" type="button" class="primary-btn" disabled>生成报关单</button>
           </div>
@@ -51,6 +52,7 @@
                 <th scope="col">SKU</th>
                 <th scope="col">SKU 编码</th>
                 <th scope="col">品名及描述</th>
+                <th scope="col">分类</th>
                 <th scope="col">材质</th>
                 <th scope="col">用途</th>
                 <th scope="col">品牌及型号</th>
@@ -67,6 +69,40 @@
       </div>
     </section>
 
+    <dialog id="product-categories-dialog" class="product-dialog" aria-labelledby="product-categories-title">
+      <h3 id="product-categories-title">管理产品分类</h3>
+      <form id="product-category-form" class="product-actions">
+        <label>分类名称<input name="categoryName" maxlength="40" required /></label>
+        <button type="submit" class="primary-btn">新增分类</button>
+        <button id="product-category-cancel-edit" class="ghost-btn" type="button" hidden>取消编辑</button>
+      </form>
+      <p id="product-category-error" class="product-error" role="alert" hidden></p>
+      <div class="table-wrap"><table aria-label="产品分类">
+        <thead><tr><th scope="col">分类名称</th><th scope="col">产品数量</th><th scope="col">操作</th></tr></thead>
+        <tbody id="product-category-rows"></tbody>
+      </table></div>
+      <div class="product-actions dialog-actions">
+        <button type="button" class="ghost-btn" data-close-dialog>完成</button>
+      </div>
+    </dialog>
+
+    <dialog id="product-import-dialog" class="product-dialog" aria-labelledby="product-import-title">
+      <form id="product-import-form">
+        <h3 id="product-import-title">导入产品表</h3>
+        <div class="product-fields">
+          <label>导入分类<select id="product-import-category" required></select></label>
+          <label>产品表文件<input id="product-import-file" type="file" accept=".xlsx,.csv" required /></label>
+        </div>
+        <p>本次导入的产品统一归入所选分类。已存在的 SKU 会更新分类。</p>
+        <p id="product-import-error" class="product-error" role="alert" hidden></p>
+        <div class="product-actions dialog-actions">
+          <button id="product-import-categories" type="button" class="ghost-btn">管理分类</button>
+          <button type="button" class="ghost-btn" data-close-dialog>取消</button>
+          <button type="submit" class="primary-btn">开始导入</button>
+        </div>
+      </form>
+    </dialog>
+
     <dialog id="product-dialog" class="product-dialog" aria-labelledby="product-dialog-title">
       <form id="product-form">
         <h3 id="product-dialog-title">新增产品</h3>
@@ -74,6 +110,7 @@
           <label>SKU<input name="sku" maxlength="80" required autofocus /></label>
           <label>SKU 编码<input name="skuCode" maxlength="80" placeholder="留空时沿用 SKU" /></label>
           <label>中文品名<input name="name" maxlength="120" required /></label>
+          <label>产品分类<select name="categoryId"></select></label>
           <label>英文品名<input name="englishName" maxlength="120" /></label>
           <label>中文材质<input name="material" maxlength="120" required /></label>
           <label>英文材质<input name="materialEn" maxlength="120" /></label>

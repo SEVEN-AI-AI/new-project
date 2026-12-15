@@ -8,6 +8,12 @@
   const carrierDeclarations = window.carrierDeclarations;
   const byId = (id) => document.getElementById(id);
   const search = byId('product-search');
+  const categoryFilter = byId('product-category-filter');
+  const categoryDialog = byId('product-categories-dialog');
+  const categoryForm = byId('product-category-form');
+  const importDialog = byId('product-import-dialog');
+  const importForm = byId('product-import-form');
+  const importCategory = byId('product-import-category');
   const selectAll = byId('product-select-all');
   const openDeclarationButton = byId('declaration-open');
   const deleteSelectedButton = byId('product-delete-selected');
@@ -31,6 +37,8 @@
     'unitsPerCarton', 'lengthCm', 'widthCm', 'heightCm', 'declaredUnitPrice', 'cartonGrossWeight', 'unitWeight',
   ];
   let products = [];
+  let categories = [];
+  let editingCategory = '';
   let editingSku = null;
   let editingImage = null;
   let previewUrl = null;
@@ -40,7 +48,7 @@
   let generatingDeclaration = false;
 
   const catalogDatabase = new Promise((resolve, reject) => {
-    const open = indexedDB.open(productCatalogDatabaseName, 3);
+    const open = indexedDB.open(productCatalogDatabaseName, 4);
     open.onupgradeneeded = (event) => {
       if (event.oldVersion === 0) {
         const records = open.result.createObjectStore('products', { keyPath: 'sku' });
@@ -51,6 +59,10 @@
       }
       if (event.oldVersion < 2) open.result.createObjectStore('declarationSequences');
       if (event.oldVersion < 3) open.result.createObjectStore('declarationTemplates');
+      if (event.oldVersion < 4) {
+        open.result.createObjectStore('categories', { keyPath: 'id' })
+          .createIndex('categoryKey', 'categoryKey', { unique: true });
+      }
     };
     open.onsuccess = () => {
       open.result.onversionchange = () => open.result.close();
@@ -127,44 +139,62 @@
     });
   }
 
-  async function loadProducts() {
+  async function loadCatalog() {
     const db = await catalogDatabase;
     return new Promise((resolve, reject) => {
-      const request = db.transaction('products').objectStore('products').getAll();
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
+      const transaction = db.transaction(['products', 'categories']);
+      const products = transaction.objectStore('products').getAll();
+      const categories = transaction.objectStore('categories').getAll();
+      transaction.oncomplete = () => resolve({ products: products.result, categories: categories.result });
+      transaction.onabort = () => reject(transaction.error);
     });
+  }
+
+  function requireCategory(transaction, categoryId, save, reject) {
+    if (!categoryId) { save(); return; }
+    const request = transaction.objectStore('categories').get(categoryId);
+    request.onsuccess = () => {
+      if (request.result) save();
+      else {
+        reject(new Error('所选分类已被删除，请重新选择。'));
+        transaction.abort();
+      }
+    };
   }
 
   async function saveProduct(product, originalSku) {
     const db = await catalogDatabase;
     return new Promise((resolve, reject) => {
-      const transaction = db.transaction('products', 'readwrite');
+      const transaction = db.transaction(['products', 'categories'], 'readwrite');
       const records = transaction.objectStore('products');
       transaction.oncomplete = resolve;
       transaction.onabort = () => reject(transaction.error || new Error('产品保存失败'));
-      if (originalSku === null) {
-        records.add(product);
-        return;
-      }
-      const existing = records.get(originalSku);
-      existing.onsuccess = () => {
-        if (!existing.result) {
-          reject(new Error('该 SKU 已在其他页面修改，请关闭弹窗后重试。'));
-          transaction.abort();
-        } else if (originalSku === product.sku) {
-          records.put(product);
-        } else {
+      requireCategory(transaction, product.categoryId, () => {
+        if (originalSku === null) {
           records.add(product);
-          records.delete(originalSku);
+          return;
         }
-      };
+        const existing = records.get(originalSku);
+        existing.onsuccess = () => {
+          if (!existing.result) {
+            reject(new Error('该 SKU 已在其他页面修改，请关闭弹窗后重试。'));
+            transaction.abort();
+          } else if (originalSku === product.sku) {
+            records.put(product);
+          } else {
+            records.add(product);
+            records.delete(originalSku);
+          }
+        };
+      }, reject);
     });
   }
 
   async function refreshProducts() {
     try {
-      products = (await loadProducts()).map((product) => ({
+      const catalog = await loadCatalog();
+      categories = catalog.categories.sort((left, right) => left.name.localeCompare(right.name, 'zh-CN'));
+      products = catalog.products.map((product) => ({
         ...product,
         ...Object.fromEntries(goodsFlags.map(([key]) => [key, product[key] === '是' ? '是' : '否'])),
       }));
@@ -173,6 +203,7 @@
         if (!existingSkus.has(sku)) selectedSkus.delete(sku);
       }
       setMessage('product-status');
+      renderCategories();
     } catch {
       setMessage('product-status', '无法读取本地产品档案，请检查浏览器的站点存储设置。');
     }
@@ -201,11 +232,132 @@
 
   function visibleProducts() {
     const query = search.value.trim().toLowerCase();
+    const category = categoryFilter.value;
     return products.filter((product) =>
+      (!category || (category === 'none' ? !product.categoryId : product.categoryId === category)) &&
       [product.sku, product.skuCode, product.name, product.englishName, product.hsCode, product.description]
         .some((value) => (value || '').toLowerCase().includes(query))
     );
   }
+
+  function renderCategories() {
+    const categoryOptions = [
+      [categoryFilter, [['全部分类', ''], ['未分类', 'none']]],
+      [productForm.elements.categoryId, [['未分类', '']]],
+      [importCategory, [['请选择分类', ''], ['未分类', 'none']]],
+    ];
+    for (const [select, common] of categoryOptions) {
+      const previous = select.value;
+      const options = common.map(([label, value]) => new Option(label, value));
+      options.push(...categories.map(category => new Option(category.name, category.id)));
+      select.replaceChildren(...options);
+      select.value = options.some(option => option.value === previous) ? previous : '';
+    }
+    const rows = categories.map(category => {
+      const row = document.createElement('tr');
+      row.insertCell().textContent = category.name;
+      row.insertCell().textContent = products.filter(product => product.categoryId === category.id).length;
+      const actions = row.insertCell();
+      for (const [label, action] of [
+        ['编辑', () => editCategory(category)],
+        ['删除', () => deleteCategory(category)],
+      ]) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'ghost-btn';
+        button.textContent = label;
+        button.setAttribute('aria-label', `${label}分类 ${category.name}`);
+        button.addEventListener('click', action);
+        actions.append(button, ' ');
+      }
+      return row;
+    });
+    byId('product-category-rows').replaceChildren(...rows);
+  }
+
+  function editCategory(category) {
+    editingCategory = category?.id || '';
+    categoryForm.elements.categoryName.value = category?.name || '';
+    categoryForm.querySelector('[type="submit"]').textContent = category ? '保存分类' : '新增分类';
+    byId('product-category-cancel-edit').hidden = !category;
+    setMessage('product-category-error');
+    categoryForm.elements.categoryName.focus();
+  }
+
+  function openCategoryManager() {
+    categoryDialog.showModal();
+    editCategory();
+  }
+
+  async function updateCategory(category, editing) {
+    const db = await catalogDatabase;
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction('categories', 'readwrite');
+      const store = transaction.objectStore('categories');
+      transaction.oncomplete = resolve;
+      transaction.onabort = () => reject(transaction.error || new Error('分类保存失败。'));
+      if (!editing) { store.add(category); return; }
+      const existing = store.get(category.id);
+      existing.onsuccess = () => {
+        if (existing.result) store.put(category);
+        else {
+          reject(new Error('该分类已被删除，请刷新后重试。'));
+          transaction.abort();
+        }
+      };
+    });
+  }
+
+  async function deleteCategory(category) {
+    if (!window.confirm(`确定删除分类「${category.name}」？该分类下的产品将移到「未分类」。`)) return;
+    try {
+      const db = await catalogDatabase;
+      await new Promise((resolve, reject) => {
+        const transaction = db.transaction(['categories', 'products'], 'readwrite');
+        transaction.oncomplete = resolve;
+        transaction.onabort = () => reject(transaction.error);
+        transaction.objectStore('categories').delete(category.id);
+        const request = transaction.objectStore('products').openCursor();
+        request.onsuccess = () => {
+          const cursor = request.result;
+          if (!cursor) return;
+          if (cursor.value.categoryId === category.id) cursor.update({ ...cursor.value, categoryId: '' });
+          cursor.continue();
+        };
+      });
+      if (editingCategory === category.id) editCategory();
+      await refreshProducts();
+    } catch {
+      setMessage('product-category-error', '分类删除失败。');
+    }
+  }
+
+  categoryForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const name = categoryForm.elements.categoryName.value.trim();
+    if (!name || name === '未分类') {
+      setMessage('product-category-error', name ? '「未分类」是系统保留名称。' : '请输入分类名称。');
+      return;
+    }
+    const button = categoryForm.querySelector('[type="submit"]');
+    if (button.disabled) return;
+    button.disabled = true;
+    try {
+      const editing = editingCategory;
+      const id = editing || Array.from(crypto.getRandomValues(new Uint32Array(2)), value => value.toString(16).padStart(8, '0')).join('');
+      await updateCategory({ id, name, categoryKey: name.normalize('NFKC').toLowerCase() }, Boolean(editing));
+      editCategory();
+      await refreshProducts();
+      if (importDialog.open) importCategory.value = id;
+    } catch (error) {
+      setMessage('product-category-error', error.name === 'ConstraintError' ? '分类名称已存在。' : error.message);
+    } finally {
+      button.disabled = false;
+    }
+  });
+  byId('product-categories').addEventListener('click', openCategoryManager);
+  byId('product-import-categories').addEventListener('click', openCategoryManager);
+  byId('product-category-cancel-edit').addEventListener('click', () => editCategory());
 
   function renderSelection(visible) {
     const visibleSelected = visible.filter((product) => selectedSkus.has(product.sku)).length;
@@ -259,6 +411,7 @@
       row.insertCell().textContent = product.sku;
       productCell(row, [product.skuCode || product.sku]);
       productCell(row, [product.name, product.englishName, product.description]);
+      row.insertCell().textContent = categories.find(category => category.id === product.categoryId)?.name || '未分类';
       productCell(row, [product.material, product.materialEn]);
       productCell(row, [product.purposeZh, product.purposeEn]);
       productCell(row, [product.brand, product.model]);
@@ -304,6 +457,7 @@
     editingSku = product?.sku ?? null;
     editingImage = product?.image ?? null;
     productForm.reset();
+    productForm.elements.categoryId.value = product ? (product.categoryId || '') : (categoryFilter.value === 'none' ? '' : categoryFilter.value);
     byId('product-dialog-title').textContent = product ? '编辑产品' : '新增产品';
     if (product) {
       for (const name of [...textFields, ...numberFields]) {
@@ -370,6 +524,7 @@
     if (savingProduct) return;
     const fields = new FormData(productForm);
     const product = {};
+    product.categoryId = fields.get('categoryId');
     for (const key of textFields) product[key] = fields.get(key).trim();
     for (const key of numberFields) {
       const value = fields.get(key);
@@ -885,7 +1040,7 @@
       ['填写说明'],
       ['在「产品表」第 2 行起填写，每行一个 SKU，保留第一行表头。'],
       [`必填列：${importColumns.filter(([key]) => requiredImportFields.includes(key)).map(([, label]) => label).join('、')}`],
-      ['同 SKU 更新已有档案。留空的可选列沿用原值，已有 SKU 图片会保留。'],
+      ['导入时在产品页选择本批分类。同 SKU 更新已有档案，留空的可选列沿用原值。'],
       ['带电、带磁、液体、粉末和危险品填写「是」或「否」；新增 SKU 留空默认为「否」。'],
       ['在「SKU 图片」列插入 PNG 或 JPG，每行一张。悬浮图片请将左上角放在对应的 SKU 行内。'],
     ]);
@@ -946,50 +1101,66 @@
     return [...records.values()];
   }
 
-  async function importProductFile(file) {
+  async function importProductFile(file, categoryId) {
     const newProducts = await parseProductImport(file);
     const db = await catalogDatabase;
     return new Promise((resolve, reject) => {
-      const transaction = db.transaction('products', 'readwrite');
+      const transaction = db.transaction(['products', 'categories'], 'readwrite');
       const records = transaction.objectStore('products');
       let updated = 0;
       transaction.oncomplete = () => resolve({ updated, added: newProducts.length - updated,
         images: newProducts.filter(product => product.image).length });
       transaction.onabort = () => reject(transaction.error || new Error('产品导入失败。'));
-      for (const product of newProducts) {
-        const existing = records.get(product.sku);
-        existing.onsuccess = () => {
-          if (existing.result) updated++;
-          records.put({
-            ...Object.fromEntries(textFields.map(key => [key, ''])),
-            ...Object.fromEntries(numberFields.map(key => [key, null])),
-            ...Object.fromEntries(goodsFlags.map(([key]) => [key, '否'])),
-            image: null, ...existing.result, ...product,
-          });
-        };
-      }
+      requireCategory(transaction, categoryId, () => {
+        for (const product of newProducts) {
+          const existing = records.get(product.sku);
+          existing.onsuccess = () => {
+            if (existing.result) updated++;
+            records.put({
+              ...Object.fromEntries(textFields.map(key => [key, ''])),
+              ...Object.fromEntries(numberFields.map(key => [key, null])),
+              ...Object.fromEntries(goodsFlags.map(([key]) => [key, '否'])),
+              image: null, ...existing.result, ...product, categoryId,
+            });
+          };
+        }
+      }, reject);
     });
   }
 
   const importFileInput = byId('product-import-file');
   const importButton = byId('product-import');
-  importButton.addEventListener('click', () => importFileInput.click());
+  importButton.addEventListener('click', () => {
+    importForm.reset();
+    importCategory.value = categoryFilter.value;
+    setMessage('product-import-error');
+    importDialog.showModal();
+  });
   byId('product-template').addEventListener('click', () =>
     downloadProductTemplate().catch(error => setMessage('product-status', error.message)));
-  importFileInput.addEventListener('change', async () => {
+  importForm.addEventListener('submit', async event => {
+    event.preventDefault();
     const file = importFileInput.files[0];
-    if (!file) return;
-    importButton.disabled = true;
+    const category = importCategory.value;
+    const buttons = [...importForm.querySelectorAll('button')];
+    if (!file || !category || importForm.hasAttribute('aria-busy')) return;
+    importForm.setAttribute('aria-busy', 'true');
+    buttons.forEach(button => { button.disabled = true; });
     try {
-      const { updated, added, images } = await importProductFile(file);
+      const { updated, added, images } = await importProductFile(file, category === 'none' ? '' : category);
+      categoryFilter.value = category;
       await refreshProducts();
+      importDialog.close();
       showNotice(`产品表导入完成。新增 ${added} 条，更新 ${updated} 条。${images ? `已导入 ${images} 张 SKU 图片。` : ''}`);
     } catch (error) {
-      setMessage('product-status', error.message);
+      setMessage('product-import-error', error.message);
     } finally {
-      importButton.disabled = false;
-      importFileInput.value = '';
+      importForm.removeAttribute('aria-busy');
+      buttons.forEach(button => { button.disabled = false; });
     }
+  });
+  importDialog.addEventListener('cancel', event => {
+    if (importForm.hasAttribute('aria-busy')) event.preventDefault();
   });
 
   declarationDialog.addEventListener('cancel', (event) => {
@@ -1112,6 +1283,7 @@
   });
 
   search.addEventListener('input', renderProducts);
+  categoryFilter.addEventListener('change', renderProducts);
   selectAll.addEventListener('change', () => {
     const checked = selectAll.checked;
     for (const product of visibleProducts()) {
