@@ -34,9 +34,9 @@ const baseShipments = [
     "channel": "测试线路",
     "shipmentStatus": "在途",
     "pieces": 2,
-    "quantity": 48,
+    "quantity": 60,
     "volume": 0.12,
-    "fee": 384,
+    "fee": 480,
     "billedVolume": 0.12,
     "quotedCbmRate": 3200,
     "declarationItems": [
@@ -50,6 +50,17 @@ const baseShipments = [
         "lengthCm": 50,
         "widthCm": 40,
         "heightCm": 30
+      },
+      {
+        "sku": "TEST-B",
+        "name": "示例产品 B",
+        "cartons": 1,
+        "unitsPerCarton": 12,
+        "quantity": 12,
+        "orderNo": "DEMO-20261210004",
+        "lengthCm": 30,
+        "widthCm": 25,
+        "heightCm": 20
       }
     ]
   },

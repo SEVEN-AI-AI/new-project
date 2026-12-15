@@ -4,10 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>美客多ERP系统</title>
-  <link rel="stylesheet" href="./styles.css?v=preview-ae8b9ef" />
-  <link rel="stylesheet" href="./erp.css?v=preview-ae8b9ef" />
+  <link rel="stylesheet" href="./styles.css?v=preview-4195191" />
+  <link rel="stylesheet" href="./erp.css?v=preview-4195191" />
   <link rel="stylesheet" href="./preview.css" />
-  <script src="./preview-data.js?v=preview-ae8b9ef"></script>
+  <script src="./preview-data.js?v=preview-4195191"></script>
 </head>
 <body>
   <aside class="erp-preview-banner"><strong>ERP 测试版</strong><span>使用示例数据，导入和修改仅保存在当前浏览器。</span></aside>
@@ -109,6 +109,7 @@
             <div class="filters logistics-filters" id="logistics-filters">
               <select id="platform-filter" aria-label="平台筛选"></select>
               <select id="store-filter" aria-label="店铺筛选"></select>
+              <select id="cost-sku-filter" aria-label="头程费用 SKU"><option value="">全部 SKU</option></select>
               <select id="provider-filter" aria-label="服务商筛选"></select>
               <select id="status-filter" aria-label="状态筛选">
                 <option value="all">全部状态</option>
@@ -254,17 +255,8 @@
         <section id="costs" class="view logistics-module">
           <div class="kpi-grid compact" id="cost-kpis"></div>
           <section class="panel">
-            <div class="panel-head">
-              <h3>SKU 头程分摊对比</h3>
-              <label>选择 SKU <select id="cost-sku-filter" aria-label="头程费用 SKU"><option value="">全部 SKU</option></select></label>
-            </div>
-            <p class="muted">使用页面上方的店铺筛选，再选择 SKU。头程分摊按整票费用 ÷ 整票总数量计算。</p>
-            <p class="muted">方数差为账单方数减核算方数，旧货件缺少箱规时按记录的总方数核对。按方计费差额为整票费用减计费方数 × 每方报价。</p>
-            <div class="table-wrap"><table id="sku-cost-table" aria-label="SKU 头程分摊对比"></table></div>
-          </section>
-          <section class="panel">
-            <div class="panel-head"><h3>整票头程费用</h3><span>搜索单号会展示关联费用</span></div>
-            <div class="table-wrap"><table id="cost-table"></table></div>
+            <div class="panel-head"><h3>SKU 分摊费用</h3></div>
+            <div class="table-wrap"><table id="cost-table" aria-label="SKU 分摊费用"></table></div>
           </section>
         </section>
 
@@ -437,10 +429,10 @@
   <div id="toast" class="toast hidden"></div>
 
   <!-- 物流系统JS（不修改）-->
-  <script src="./shipment-data.js?v=preview-ae8b9ef"></script>
-  <script src="./app.js?v=preview-ae8b9ef"></script>
+  <script src="./shipment-data.js?v=preview-4195191"></script>
+  <script src="./app.js?v=preview-4195191"></script>
   <!-- 统一适配层 -->
-  <script src="./erp.js?v=preview-ae8b9ef"></script>
+  <script src="./erp.js?v=preview-4195191"></script>
   <!-- 单品广告诊断（ad_records）独立渲染 -->
   <script>
   (function() {

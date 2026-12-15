@@ -66,9 +66,10 @@
 .header-clocks { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 14px; }
 .header-clocks .header-time { white-space: nowrap; font-variant-numeric: tabular-nums; }
 #tracking-table tr.new-shipment { background: #e8f3ff; }
-#sku-cost-table th, #sku-cost-table td { white-space: nowrap; }
-#sku-cost-table td:last-child { color: #6b3fa0; font-weight: 700; }
-#cost-sku-filter { margin-inline-start: 8px; min-width: 130px; }
+#cost-table th, #cost-table td { white-space: nowrap; }
+#cost-table .sku-allocation { color: #6b3fa0; font-weight: 700; }
+#cost-sku-filter { display: none; }
+.main:has(#costs.active) #cost-sku-filter { display: block; }
 .product-summary { color: var(--muted); font-size: 13px; }
 .product-table { min-width: 1180px; }
 .product-table th { white-space: nowrap; }

@@ -200,7 +200,7 @@ function renderBars(target, rows, valueKey, suffix, className = "") {
   `).join("") : `<p class="muted">没有符合条件的数据</p>`;
 }
 
-function renderKpis(rows, costs, scopedCosts = costs) {
+function renderKpis(rows, allocations) {
   const completed = rows.filter((r) => r.overseasArrivalDate);
   $("#kpi-grid").innerHTML = [
     ["▦", "物流票数", rows.length, `完成 ${completed.length} 票，在途 ${rows.length - completed.length} 票`],
@@ -218,10 +218,14 @@ function renderKpis(rows, costs, scopedCosts = costs) {
     </div>
   `).join("");
 
+  const priced = allocations.filter(row => row.cents != null);
+  const quantity = sum(priced.map(row => row.item.quantity));
+  const total = sum(priced.map(row => row.cents)) / 100;
+  const inTransit = priced.filter(row => !row.shipment.overseasArrivalDate && row.shipment.shipmentStatus !== "完成");
   $("#cost-kpis").innerHTML = [
-    ["头程总费用", fmtMoney(sum(scopedCosts.map((r) => r.totalCost))), "符合筛选的整票费用"],
-    ["平均单件头程费", fmtMoney(avg(scopedCosts.map((r) => r.avgCost).filter(value => value != null))), "有费用的整票单件均值"],
-    ["在途费用", fmtMoney(sum(scopedCosts.filter((r) => r.status === "在途").map((r) => r.totalCost))), "状态为在途的整票费用"],
+    ["SKU 分摊合计", priced.length ? skuCostMoney(total) : "-", "当前筛选下的 SKU 费用"],
+    ["平均单件分摊", quantity ? skuCostMoney(total / quantity) : "-", "按已录费用的 SKU 数量加权"],
+    ["在途 SKU 分摊", inTransit.length ? skuCostMoney(sum(inTransit.map(row => row.cents)) / 100) : "-", "尚未到仓的 SKU 费用"],
   ].map(([label, value, note]) => `<div class="kpi"><span>${label}</span><strong>${value}</strong><small>${note}</small></div>`).join("");
 }
 
@@ -289,59 +293,54 @@ function skuCostSelection(rows) {
     .sort((a, b) => a[0].localeCompare(b[0], "zh-CN"))
     .map(([sku, label]) => new Option(label, sku)));
   select.value = selected;
-  return selected ? rows.filter(shipment => shipment.declarationItems?.some(item => item.sku === selected)) : rows;
+  return selected;
 }
 
-function renderSkuCosts(rows, sku) {
-  const money = value => value == null ? "-" : `¥${fmtNum(value, 2)}`;
-  const dims = item => [item.lengthCm, item.widthCm, item.heightCm];
-  const validDims = sizes => sizes.every(value => Number.isFinite(value) && value > 0);
-  const itemVolume = item => validDims(dims(item)) && item.cartons > 0
-    ? dims(item).reduce((product, value) => product * value, item.cartons) / 1e6 : null;
-  const data = rows.flatMap(shipment => {
+const skuCostMoney = value => value == null ? "-" : `¥${fmtNum(value, 2)}`;
+
+function skuCostRows(rows, sku) {
+  return rows.flatMap(shipment => {
     const items = shipment.declarationItems || [];
-    const volumes = items.map(itemVolume);
-    const calculated = volumes.length && volumes.every(value => value != null) ? sum(volumes) : null;
-    const comparisonVolume = calculated ?? shipment.volume;
-    const volumeDelta = shipment.billedVolume != null && comparisonVolume != null
-      ? shipment.billedVolume - comparisonVolume : null;
-    const ratedVolume = shipment.billedVolume ?? shipment.volume;
-    const feeDelta = shipment.costTotal != null && shipment.quotedCbmRate != null && ratedVolume != null
-      ? shipment.costTotal - shipment.quotedCbmRate * ratedVolume : null;
-    return items.filter(item => !sku || item.sku === sku).map(item => ({
-      shipment, item, calculated, volumeDelta, feeDelta, skuVolume: itemVolume(item),
-    }));
+    const quantity = shipment.quantity > 0 ? shipment.quantity : sum(items.map(item => item.quantity));
+    const total = shipment.costTotal == null || !quantity ? null : Math.round(shipment.costTotal * 100);
+    let runningQuantity = 0;
+    return items.map(item => {
+      const previous = runningQuantity;
+      if (item.quantity > 0) runningQuantity += Number(item.quantity);
+      const cents = total == null || !(item.quantity > 0) ? null
+        : Math.round(total * runningQuantity / quantity) - Math.round(total * previous / quantity);
+      return { shipment, item, cents, unitCost: total == null || !(item.quantity > 0) ? null : shipment.costTotal / quantity };
+    }).filter(row => !sku || row.item.sku === sku);
   }).sort((a, b) => a.item.sku.localeCompare(b.item.sku) ||
     (b.shipment.orderDate || "").localeCompare(a.shipment.orderDate || ""));
-  renderTable("#sku-cost-table", [
+}
+
+function renderSkuCosts(data) {
+  const dims = item => [item.lengthCm, item.widthCm, item.heightCm];
+  const validDims = sizes => sizes.every(value => Number.isFinite(value) && value > 0);
+  const itemVolume = ({ item, shipment }) => validDims(dims(item)) && item.cartons > 0
+    ? dims(item).reduce((product, value) => product * value, item.cartons) / 1e6
+    : shipment.declarationItems.length === 1 ? shipment.volume : null;
+  renderTable("#cost-table", [
     { label: "SKU / 型号", render: ({ item }) => `<strong>${escapeHtml(item.sku)}</strong><br><span class="muted">${escapeHtml([item.skuCode !== item.sku && item.skuCode, item.model].filter(value => value && value !== "无").join(" · ") || item.name || "-")}</span>` },
     { label: "物流单号", render: ({ shipment }) => `<button type="button" class="link-btn" data-edit-id="${escapeHtml(shipment.id)}">${escapeHtml(shipment.trackingNo || "查看货件")}</button>` },
     { label: "客户单号", render: ({ shipment, item }) => escapeHtml(item.orderNo || shipment.customerOrderNo || "-") },
     { label: "归属店铺", render: ({ shipment }) => escapeHtml(shipment.store || "-") },
     { label: "服务商 / 渠道", render: ({ shipment }) => escapeHtml([shipment.provider, shipment.channel].filter(Boolean).join(" / ") || "-") },
-    { label: "下单日期", render: ({ shipment }) => fmtDate(shipment.orderDate) },
     { label: "箱数", render: ({ item }) => item.cartons ?? "-" },
     { label: "箱规（cm）", render: ({ item }) => validDims(dims(item)) ? dims(item).join(" × ") : "-" },
-    { label: "最长边（cm）", render: ({ item }) => validDims(dims(item)) ? Math.max(...dims(item)) : "-" },
-    { label: "SKU 方数", render: row => fmtNum(row.skuVolume, 3) },
-    { label: "总方数", render: ({ shipment }) => fmtNum(shipment.volume, 3) },
-    { label: "整票核算方数", render: row => fmtNum(row.calculated, 3) },
-    { label: "账单方数", render: ({ shipment }) => fmtNum(shipment.billedVolume, 3) },
-    { label: "方数差", render: row => fmtNum(row.volumeDelta, 3) },
-    { label: "单价（￥/CBM）", render: ({ shipment }) => money(shipment.quotedCbmRate) },
-    { label: "整票费用", render: ({ shipment }) => money(shipment.costTotal) },
-    { label: "按方计费差额", render: row => money(row.feeDelta) },
+    { label: "SKU 方数", render: row => fmtNum(itemVolume(row), 3) },
     { label: "总数量", render: ({ item }) => item.quantity ?? "-" },
-    { label: "头程分摊（￥/件）", render: ({ shipment }) => money(shipment.avgCost) },
+    { label: "单件分摊（￥/件）", render: row => skuCostMoney(row.unitCost) },
+    { label: "SKU 分摊费用", render: row => `<span class="sku-allocation">${skuCostMoney(row.cents == null ? null : row.cents / 100)}</span>` },
   ], data);
 }
 
 function renderAll() {
   const rows = filteredShipments();
   const costs = costRecordsFromShipments(rows);
-  const scopedRows = skuCostSelection(rows);
-  const scopedCosts = scopedRows === rows ? costs : costRecordsFromShipments(scopedRows);
-  renderKpis(rows, costs, scopedCosts);
+  const allocations = skuCostRows(rows, skuCostSelection(rows));
+  renderKpis(rows, allocations);
   renderBars("#provider-bars", providerStats(rows).filter((r) => r.avgDays != null).sort((a, b) => a.avgDays - b.avgDays), "avgDays", " 天");
   renderBars("#channel-bars", channelStats(costs).slice(0, 6), "avgCost", " 元/件", "cost");
 
@@ -353,22 +352,7 @@ function renderAll() {
   ]), rows);
   bindDeleteButtons();
 
-  renderTable("#cost-table", [
-    { label: "状态", render: (r) => `<span class="pill ${r.status === "完成" ? "ok" : "warn"}">${r.status}</span>` },
-    { label: "单号", render: (r) => escapeHtml(r.no) },
-    { label: "平台", render: (r) => r.platform },
-    { label: "服务商", render: (r) => r.provider },
-    { label: "渠道", render: (r) => r.channel },
-    { label: "送仓件数", render: (r) => r.pieces ?? "-" },
-    { label: "总数量", render: (r) => r.qty },
-    { label: "体积(CBM)", render: (r) => r.declarationItems ? fmtNum(r.volume, 2) : (r.volume ?? "-") },
-    { label: "实重(KG)", render: (r) => r.weight ?? "-" },
-    { label: "头程费用", render: (r) => fmtMoney(r.totalCost) },
-    { label: "平均头程费", render: (r) => `¥${fmtNum(r.avgCost, 2)}` },
-    { label: "美金", render: (r) => `$${fmtNum(r.usd, 2)}` },
-    { label: "费用来源", render: (r) => r.source },
-  ], scopedCosts);
-  renderSkuCosts(scopedRows, $("#cost-sku-filter").value);
+  renderSkuCosts(allocations);
   bindEditButtons();
 
   renderTable("#provider-table", [
