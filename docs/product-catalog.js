@@ -829,7 +829,7 @@
     const link = byId('view-created-shipment');
     notice.querySelector('span').textContent = message;
     link.hidden = !record;
-    if (record) link.href = `./erp.html?shipment=${encodeURIComponent(record.id)}`;
+    if (record) link.href = `./erp.html?createdShipment=${encodeURIComponent(record.id)}`;
     else link.removeAttribute('href');
     notice.hidden = false;
   }
@@ -893,6 +893,141 @@
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
   }
+
+  const importColumns = [
+    ['sku', 'SKU'], ['skuCode', 'SKU 编码'], ['name', '中文品名'], ['englishName', '英文品名'],
+    ['material', '中文材质'], ['materialEn', '英文材质'], ['hsCode', '海关编码'],
+    ['purposeZh', '中文用途'], ['purposeEn', '英文用途'], ['declaredUnitPrice', '单件申报单价（USD）'],
+    ['brand', '品牌'], ['model', '型号'], ['unitsPerCarton', '装箱数量（件/箱）'],
+    ['lengthCm', '箱长（cm）'], ['widthCm', '箱宽（cm）'], ['heightCm', '箱高（cm）'],
+    ['cartonGrossWeight', '单箱毛重（kg）'], ['unitWeight', '单件重量（kg）'],
+    ...goodsFlags, ['description', '产品描述'],
+  ];
+  const requiredImportFields = ['sku', 'name', 'material', 'hsCode', 'unitsPerCarton', 'lengthCm', 'widthCm', 'heightCm'];
+  let excelLibrary;
+  function loadProductExcel() {
+    if (window.XLSX) return Promise.resolve(window.XLSX);
+    excelLibrary ??= new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = './vendor/xlsx-0.20.3.full.min.js';
+      script.onload = () => resolve(window.XLSX);
+      script.onerror = () => {
+        script.remove();
+        excelLibrary = null;
+        reject(new Error('Excel 组件加载失败，请重试。'));
+      };
+      document.head.append(script);
+    });
+    return excelLibrary;
+  }
+
+  async function downloadProductTemplate() {
+    const excel = await loadProductExcel();
+    const sheet = excel.utils.aoa_to_sheet([importColumns.map(([, label]) => label)]);
+    sheet['!cols'] = importColumns.map(([, label]) => ({ wch: Math.max(13, label.length * 2 + 3) }));
+    // Preformat identifiers as text so Excel preserves leading zeroes.
+    for (const column of ['A', 'B', 'G']) {
+      for (let row = 2; row <= 501; row++) sheet[`${column}${row}`] = { t: 's', v: '', z: '@' };
+    }
+    sheet['!ref'] = `A1:${excel.utils.encode_col(importColumns.length - 1)}501`;
+    const notes = excel.utils.aoa_to_sheet([
+      ['填写说明'],
+      ['在「产品表」第 2 行起填写，每行一个 SKU，保留第一行表头。'],
+      [`必填列：${importColumns.filter(([key]) => requiredImportFields.includes(key)).map(([, label]) => label).join('、')}`],
+      ['同 SKU 更新已有档案。留空的可选列沿用原值，已有 SKU 图片会保留。'],
+      ['带电、带磁、液体、粉末和危险品填写「是」或「否」；新增 SKU 留空默认为「否」。'],
+      ['报关所需的 SKU 图片可在导入后点「编辑」上传，报价和重量也请按货代要求补齐。'],
+    ]);
+    notes['!cols'] = [{ wch: 108 }];
+    const book = excel.utils.book_new();
+    excel.utils.book_append_sheet(book, sheet, '产品表');
+    excel.utils.book_append_sheet(book, notes, '填写说明');
+    download(excel.write(book, { bookType: 'xlsx', type: 'array' }),
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', '产品表导入模板.xlsx');
+  }
+
+  async function parseProductImport(file) {
+    if (file.size > 10 * 1024 * 1024) throw new Error('产品表文件不能超过 10 MB。');
+    const excel = await loadProductExcel();
+    const book = /\.csv$/i.test(file.name)
+      ? excel.read(await file.text(), { type: 'string', raw: true })
+      : excel.read(await file.arrayBuffer(), { type: 'array' });
+    const sheet = book.Sheets['产品表'] || book.Sheets[book.SheetNames[0]];
+    const rows = excel.utils.sheet_to_json(sheet, { header: 1, raw: false, defval: '', blankrows: true });
+    const labels = rows.shift()?.map(value => String(value).trim().replace(/^\uFEFF/, '')) || [];
+    const columns = importColumns.map(([key, label]) => ({ key, label, index: labels.indexOf(label) }));
+    const missing = columns.filter(({ key, index }) => requiredImportFields.includes(key) && index < 0);
+    if (missing.length) throw new Error(`缺少必填列：${missing.map(({ label }) => label).join('、')}。`);
+    const seen = new Set();
+    const records = [];
+    for (const [index, row] of rows.entries()) {
+      if (row.every(value => !String(value).trim())) continue;
+      const record = {};
+      for (const { key, label, index: column } of columns) {
+        const value = String(row[column] ?? '').trim();
+        const field = productForm.elements[key].cloneNode(true);
+        field.value = value;
+        const numeric = numberFields.includes(key);
+        if (value && ((!field.checkValidity()) || (numeric && field.value === '') ||
+          (field.maxLength >= 0 && value.length > field.maxLength) ||
+          (field.tagName === 'SELECT' && !field.value))) {
+          throw new Error(`第 ${index + 2} 行「${label}」格式不正确。`);
+        }
+        if (!value && requiredImportFields.includes(key)) throw new Error(`第 ${index + 2} 行缺少「${label}」。`);
+        if (value) record[key] = numeric ? field.valueAsNumber : value;
+      }
+      if (seen.has(record.sku)) throw new Error(`第 ${index + 2} 行 SKU ${record.sku} 重复。`);
+      seen.add(record.sku);
+      records.push(record);
+    }
+    if (!records.length) throw new Error('没有可导入的产品，请从模板第 2 行开始填写。');
+    return records;
+  }
+
+  async function importProductFile(file) {
+    const newProducts = await parseProductImport(file);
+    const db = await catalogDatabase;
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction('products', 'readwrite');
+      const records = transaction.objectStore('products');
+      let updated = 0;
+      transaction.oncomplete = () => resolve({ updated, added: newProducts.length - updated });
+      transaction.onabort = () => reject(transaction.error || new Error('产品导入失败。'));
+      for (const product of newProducts) {
+        const existing = records.get(product.sku);
+        existing.onsuccess = () => {
+          if (existing.result) updated++;
+          records.put({
+            ...Object.fromEntries(textFields.map(key => [key, ''])),
+            ...Object.fromEntries(numberFields.map(key => [key, null])),
+            ...Object.fromEntries(goodsFlags.map(([key]) => [key, '否'])),
+            image: null, ...existing.result, ...product,
+          });
+        };
+      }
+    });
+  }
+
+  const importFileInput = byId('product-import-file');
+  const importButton = byId('product-import');
+  importButton.addEventListener('click', () => importFileInput.click());
+  byId('product-template').addEventListener('click', () =>
+    downloadProductTemplate().catch(error => setMessage('product-status', error.message)));
+  importFileInput.addEventListener('change', async () => {
+    const file = importFileInput.files[0];
+    if (!file) return;
+    importButton.disabled = true;
+    try {
+      const { updated, added } = await importProductFile(file);
+      await refreshProducts();
+      showNotice(`产品表导入完成。新增 ${added} 条，更新 ${updated} 条。`);
+    } catch (error) {
+      setMessage('product-status', error.message);
+    } finally {
+      importButton.disabled = false;
+      importFileInput.value = '';
+    }
+  });
 
   declarationDialog.addEventListener('cancel', (event) => {
     if (generatingDeclaration) event.preventDefault();
@@ -1008,7 +1143,7 @@
     const orderRange = items.length === 1 ? items[0].orderNo : `${items[0].orderNo} 至 ${items.at(-1).orderNo}`;
     const message = `已生成 ${items.length} 份报关单${linkedShipment ? '并创建 1 个货件' : ''}。客户单号 ${orderRange}。`;
     showNotice(message, linkedShipment);
-    if (linkedShipment && !window.erpOpenShipment?.(linkedShipment.id)) {
+    if (linkedShipment && !window.erpOpenShipment?.(linkedShipment.id, true)) {
       location.assign(byId('view-created-shipment').href);
     }
   });
@@ -1045,7 +1180,7 @@
   window.addEventListener('focus', refreshProducts);
   window.addEventListener('erp-refresh-products', refreshProducts);
   byId('view-created-shipment').addEventListener('click', (event) => {
-    if (linkedShipment && window.erpOpenShipment?.(linkedShipment.id)) event.preventDefault();
+    if (linkedShipment && window.erpOpenShipment?.(linkedShipment.id, true)) event.preventDefault();
   });
   refreshProducts();
 })();

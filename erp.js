@@ -290,7 +290,7 @@
       const lines = code.split('\n');
       const result = [];
       let i = 0;
-      const methodsToStub = ['bindNav', 'bindRefresh'];
+      const methodsToStub = ['bindNav', 'bindRefresh', 'updateTime'];
 
       while (i < lines.length) {
         let stubbed = false;
@@ -450,12 +450,19 @@
   /* ═══════════════════════════════════════════════════════
      更新 header 时间
      ═══════════════════════════════════════════════════════ */
+  const clocks = [
+    ['#header-time', '北京时间', 'Asia/Shanghai'],
+    ['#header-time-mexico', '墨西哥城', 'America/Mexico_City'],
+    ['#header-time-us', '美国东部', 'America/New_York'],
+  ].map(([selector, label, timeZone]) => ({
+    selector, label, formatter: new Intl.DateTimeFormat('zh-CN', {
+      timeZone, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }),
+  }));
+
   function updateHeaderTime() {
-    const el = document.getElementById('header-time');
-    if (!el) return;
     const now = new Date();
-    const options = { month: 'long', day: 'numeric', weekday: 'long' };
-    el.textContent = now.toLocaleDateString('zh-CN', options);
+    for (const { selector, label, formatter } of clocks) $(selector).textContent = `${label} ${formatter.format(now)}`;
   }
 
   /* ═══════════════════════════════════════════════════════
@@ -494,17 +501,29 @@
     if (adModule) adModule.classList.remove('active');
     $$('#ad-module > .view').forEach(v => v.classList.remove('active'));
 
-    window.erpOpenShipment = (id) => {
+    window.erpOpenShipment = (id, inList = false) => {
       if (!id) return false;
       customShipments = readShipmentList(storageKey);
       const record = rawShipments().find((row) => row.id === id && row.declarationItems);
       if (!record) return false;
-      fillForm(record);
-      switchView('create');
+      if (inList) {
+        $('#global-search').value = '';
+        for (const id of ['#platform-filter', '#store-filter', '#provider-filter', '#status-filter']) $(id).value = 'all';
+        initFilters();
+        switchView('tracking');
+        const button = $('#tracking-table').querySelector(`[data-edit-id="${CSS.escape(record.id)}"]`);
+        button?.closest('tr').classList.add('new-shipment');
+        button?.focus({ preventScroll: false });
+        showToast('货件已创建，可在列表查看。', 'success');
+      } else {
+        fillForm(record);
+        switchView('create');
+      }
       return true;
     };
     const query = new URLSearchParams(location.search);
-    if (!window.erpOpenShipment(query.get('shipment')) && Object.hasOwn(embeddedViews, query.get('view'))) {
+    if (!window.erpOpenShipment(query.get('createdShipment'), true) &&
+        !window.erpOpenShipment(query.get('shipment')) && Object.hasOwn(embeddedViews, query.get('view'))) {
       switchView(query.get('view'));
     }
 

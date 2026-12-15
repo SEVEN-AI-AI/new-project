@@ -456,7 +456,7 @@ function resetEditMode() {
 }
 
 function shipmentDisplayNo(row) {
-  return row.trackingNo || (row.declarationItems ? `待补单号 · ${row.id.slice(-6).toUpperCase()}` : "-");
+  return row.trackingNo || row.customerOrderNo || (row.declarationItems ? `待补单号 · ${row.id.slice(-6).toUpperCase()}` : "-");
 }
 
 const declarationImageUrls = [];

@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>产品管理 | 美客多ERP系统</title>
   <link rel="stylesheet" href="./styles.css?v=202605110001" />
-  <link rel="stylesheet" href="./erp.css?v=20261215c" />
+  <link rel="stylesheet" href="./erp.css?v=20261215d" />
   <script src="./shipment-data.js?v=20261215c" defer></script>
   <script src="./vendor/fflate-0.8.3.umd.js" defer></script>
   <script src="./carrier-declarations.js?v=20261215b" defer></script>
-  <script src="./product-catalog.js?v=20261215c" defer></script>
+  <script src="./product-catalog.js?v=20261215d" defer></script>
 </head>
 <body>
   <main class="main product-page">
@@ -23,6 +23,9 @@
           <input id="product-search" type="search" aria-label="搜索产品" placeholder="搜索 SKU、编码、品名或海关编码" />
           <div class="product-actions">
             <button id="product-add" type="button" class="ghost-btn">新增产品</button>
+            <button id="product-template" type="button" class="ghost-btn">下载导入模板</button>
+            <button id="product-import" type="button" class="ghost-btn">导入产品表</button>
+            <input id="product-import-file" type="file" accept=".xlsx,.csv" hidden />
             <button id="product-delete-selected" type="button" class="ghost-btn" disabled>批量删除</button>
             <button id="declaration-open" type="button" class="primary-btn" disabled>生成报关单</button>
           </div>

@@ -4,10 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>美客多ERP系统</title>
-  <link rel="stylesheet" href="./styles.css?v=preview-e6c4cb9" />
-  <link rel="stylesheet" href="./erp.css?v=preview-e6c4cb9" />
+  <link rel="stylesheet" href="./styles.css?v=preview-2e07131" />
+  <link rel="stylesheet" href="./erp.css?v=preview-2e07131" />
   <link rel="stylesheet" href="./preview.css" />
-  <script src="./preview-data.js?v=preview-e6c4cb9"></script>
+  <script src="./preview-data.js?v=preview-2e07131"></script>
 </head>
 <body>
   <aside class="erp-preview-banner"><strong>ERP 测试版</strong><span>使用示例数据，导入和修改仅保存在当前浏览器。</span></aside>
@@ -19,7 +19,11 @@
         <input id="global-search" type="search" placeholder="搜索物流单号、SKU、日期..." />
       </div>
       <div class="header-right">
-        <span class="header-time" id="header-time"></span>
+        <div class="header-clocks">
+          <span class="header-time" id="header-time"></span>
+          <span class="header-time" id="header-time-mexico"></span>
+          <span class="header-time" id="header-time-us"></span>
+        </div>
         <div class="avatar" id="header-avatar">E</div>
       </div>
     </header>
@@ -37,48 +41,48 @@
         <nav class="nav">
           <div class="nav-group" data-group="products">
             <p class="nav-section-title">基础数据</p>
-            <button class="nav-btn product-nav-link" type="button" data-view="products"><span class="nav-icon">&#9638;</span> 产品表</button>
+            <button class="nav-btn product-nav-link" type="button" data-view="products"><span class="nav-icon" aria-hidden="true">&#9638;</span> 产品表</button>
           </div>
           <div class="nav-group" data-group="store">
             <p class="nav-section-title">店铺管理</p>
-            <button class="nav-btn" type="button" data-view="store-overview"><span class="nav-icon">&#9776;</span> 整体店铺数据</button>
-            <button class="nav-btn" type="button" data-view="store-orders"><span class="nav-icon">&#9638;</span> 订单明细</button>
-            <button class="nav-btn" type="button" data-view="store-import"><span class="nav-icon">&#8593;</span> 订单明细导入</button>
+            <button class="nav-btn" type="button" data-view="store-overview"><span class="nav-icon" aria-hidden="true">&#9684;</span> 整体店铺数据</button>
+            <button class="nav-btn" type="button" data-view="store-orders"><span class="nav-icon" aria-hidden="true">&#8801;</span> 订单明细</button>
+            <button class="nav-btn" type="button" data-view="store-import"><span class="nav-icon" aria-hidden="true">&#8679;</span> 订单明细导入</button>
           </div>
           <div class="nav-group" data-group="logistics">
             <p class="nav-section-title">物流管理</p>
               <button class="nav-btn active" data-view="dashboard">
-                <span class="nav-icon">&#9776;</span> 全链路总览
+                <span class="nav-icon" aria-hidden="true">&#8962;</span> 全链路总览
               </button>
               <button class="nav-btn" data-view="create">
-                <span class="nav-icon">&#9783;</span> 创建货件
+                <span class="nav-icon" aria-hidden="true">&#8853;</span> 创建货件
               </button>
               <button class="nav-btn" data-view="tracking">
-                <span class="nav-icon">&#9656;</span> 物流时效
+                <span class="nav-icon" aria-hidden="true">&#9719;</span> 物流时效
               </button>
               <button class="nav-btn" data-view="costs">
-                <span class="nav-icon">&#9733;</span> 头程费用
+                <span class="nav-icon" aria-hidden="true">&#165;</span> 头程费用
               </button>
               <button class="nav-btn" data-view="providers">
-                <span class="nav-icon">&#9881;</span> 服务商分析
+                <span class="nav-icon" aria-hidden="true">&#9672;</span> 服务商分析
               </button>
               <button class="nav-btn" data-view="alerts">
-                <span class="nav-icon">&#9888;</span> 延误预警
+                <span class="nav-icon" aria-hidden="true">&#9888;</span> 延误预警
               </button>
           </div>
           <div class="nav-group" data-group="ads">
             <p class="nav-section-title">广告管理</p>
               <button class="nav-btn ad-nav-btn" data-view="ad-dashboard">
-                <span class="nav-icon">&#9776;</span> &#24215;&#38138;&#32463;&#33829;&#24635;&#35272;
+                <span class="nav-icon" aria-hidden="true">&#9641;</span> &#24215;&#38138;&#32463;&#33829;&#24635;&#35272;
               </button>
               <button class="nav-btn ad-nav-btn" data-view="ad-profit">
-                <span class="nav-icon">&#9638;</span> &#27599;&#26085;&#30408;&#21033;&#34920;
+                <span class="nav-icon" aria-hidden="true">&#9636;</span> &#27599;&#26085;&#30408;&#21033;&#34920;
               </button>
               <button class="nav-btn ad-nav-btn" data-view="ad-detail">
-                <span class="nav-icon">&#9783;</span> &#21333;&#21697;&#24191;&#21578;&#35786;&#26029;
+                <span class="nav-icon" aria-hidden="true">&#8981;</span> &#21333;&#21697;&#24191;&#21578;&#35786;&#26029;
               </button>
               <button class="nav-btn ad-nav-btn" data-view="ad-manage">
-                <span class="nav-icon">&#9881;</span> &#25968;&#25454;&#23548;&#20837;
+                <span class="nav-icon" aria-hidden="true">&#8681;</span> &#25968;&#25454;&#23548;&#20837;
               </button>
 
 
@@ -422,10 +426,10 @@
   <div id="toast" class="toast hidden"></div>
 
   <!-- 物流系统JS（不修改）-->
-  <script src="./shipment-data.js?v=preview-e6c4cb9"></script>
-  <script src="./app.js?v=preview-e6c4cb9"></script>
+  <script src="./shipment-data.js?v=preview-2e07131"></script>
+  <script src="./app.js?v=preview-2e07131"></script>
   <!-- 统一适配层 -->
-  <script src="./erp.js?v=preview-e6c4cb9"></script>
+  <script src="./erp.js?v=preview-2e07131"></script>
   <!-- 单品广告诊断（ad_records）独立渲染 -->
   <script>
   (function() {

@@ -4,13 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>产品管理 | 美客多ERP系统</title>
-  <link rel="stylesheet" href="./styles.css?v=preview-e6c4cb9" />
-  <link rel="stylesheet" href="./erp.css?v=preview-e6c4cb9" />
-  <script src="./shipment-data.js?v=preview-e6c4cb9" defer></script>
+  <link rel="stylesheet" href="./styles.css?v=preview-2e07131" />
+  <link rel="stylesheet" href="./erp.css?v=preview-2e07131" />
+  <script src="./shipment-data.js?v=preview-2e07131" defer></script>
   <script src="./vendor/fflate-0.8.3.umd.js" defer></script>
-  <script src="./carrier-declarations.js?v=preview-e6c4cb9" defer></script>
-  <script src="./preview-carrier-profiles.js?v=preview-e6c4cb9" defer></script>
-  <script src="./product-catalog.js?v=preview-e6c4cb9" defer></script>
+  <script src="./carrier-declarations.js?v=preview-2e07131" defer></script>
+  <script src="./preview-carrier-profiles.js?v=preview-2e07131" defer></script>
+  <script src="./product-catalog.js?v=preview-2e07131" defer></script>
   <link rel="stylesheet" href="./preview.css" />
 </head>
 <body>
@@ -26,6 +26,9 @@
           <input id="product-search" type="search" aria-label="搜索产品" placeholder="搜索 SKU、编码、品名或海关编码" />
           <div class="product-actions">
             <button id="product-add" type="button" class="ghost-btn">新增产品</button>
+            <button id="product-template" type="button" class="ghost-btn">下载导入模板</button>
+            <button id="product-import" type="button" class="ghost-btn">导入产品表</button>
+            <input id="product-import-file" type="file" accept=".xlsx,.csv" hidden />
             <button id="product-delete-selected" type="button" class="ghost-btn" disabled>批量删除</button>
             <button id="declaration-open" type="button" class="primary-btn" disabled>生成报关单</button>
           </div>
