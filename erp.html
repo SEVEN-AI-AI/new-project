@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>美客多ERP系统</title>
   <link rel="stylesheet" href="./styles.css?v=202605110001" />
-  <link rel="stylesheet" href="./erp.css?v=20261209b" />
+  <link rel="stylesheet" href="./erp.css?v=20261215b" />
 </head>
 <body>
   <div class="shell">
@@ -32,12 +32,18 @@
           </div>
         </div>
         <nav class="nav">
+          <div class="nav-group" data-group="products">
+            <p class="nav-section-title">基础数据</p>
+            <button class="nav-btn product-nav-link" type="button" data-view="products"><span class="nav-icon">&#9638;</span> 产品表</button>
+          </div>
+          <div class="nav-group" data-group="store">
+            <p class="nav-section-title">店铺管理</p>
+            <button class="nav-btn" type="button" data-view="store-overview"><span class="nav-icon">&#9776;</span> 整体店铺数据</button>
+            <button class="nav-btn" type="button" data-view="store-orders"><span class="nav-icon">&#9638;</span> 订单明细</button>
+            <button class="nav-btn" type="button" data-view="store-import"><span class="nav-icon">&#8593;</span> 订单明细导入</button>
+          </div>
           <div class="nav-group" data-group="logistics">
-            <button class="nav-group-toggle" data-group="logistics">
-              <span class="nav-group-arrow">&#9656;</span>
-              <span class="nav-group-text">物流管理</span>
-            </button>
-            <div class="nav-group-items collapsed">
+            <p class="nav-section-title">物流管理</p>
               <button class="nav-btn active" data-view="dashboard">
                 <span class="nav-icon">&#9776;</span> 全链路总览
               </button>
@@ -56,26 +62,9 @@
               <button class="nav-btn" data-view="alerts">
                 <span class="nav-icon">&#9888;</span> 延误预警
               </button>
-            </div>
-          </div>
-          <a class="nav-group-toggle product-nav-link" href="./products.html">产品管理</a>
-          <div class="nav-group" data-group="store">
-            <button class="nav-group-toggle" data-group="store">
-              <span class="nav-group-arrow">&#9656;</span>
-              <span class="nav-group-text">店铺管理</span>
-            </button>
-            <div class="nav-group-items collapsed">
-              <a class="nav-btn" href="./store.html" style="text-decoration:none">
-                <span class="nav-icon">&#127974;</span> 店铺管理
-              </a>
-            </div>
           </div>
           <div class="nav-group" data-group="ads">
-            <button class="nav-group-toggle" data-group="ads">
-              <span class="nav-group-arrow">&#9656;</span>
-              <span class="nav-group-text">广告管理</span>
-            </button>
-            <div class="nav-group-items collapsed">
+            <p class="nav-section-title">广告管理</p>
               <button class="nav-btn ad-nav-btn" data-view="ad-dashboard">
                 <span class="nav-icon">&#9776;</span> &#24215;&#38138;&#32463;&#33829;&#24635;&#35272;
               </button>
@@ -91,7 +80,6 @@
 
 
 
-            </div>
           </div>
         </nav>
         <div class="sidebar-footer">
@@ -144,6 +132,8 @@
           </div>
         </header>
 
+        <section id="erp-products" class="product-page" hidden></section>
+        <section id="erp-store" class="store-module" hidden></section>
         <!-- ═══ 物流模块 ═══ -->
         <section id="dashboard" class="view logistics-module active">
           <div class="kpi-grid" id="kpi-grid"></div>
@@ -431,7 +421,7 @@
   <script src="./shipment-data.js?v=20261209b"></script>
   <script src="./app.js?v=20261209c"></script>
   <!-- 统一适配层 -->
-  <script src="./erp.js?v=20261209b"></script>
+  <script src="./erp.js?v=20261215b"></script>
   <!-- 单品广告诊断（ad_records）独立渲染 -->
   <script>
   (function() {

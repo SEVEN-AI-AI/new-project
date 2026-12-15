@@ -583,12 +583,12 @@
       const label = document.createElement('label');
       label.textContent = required ? `${name} *` : name;
       if (key === 'receiverAddress' || key === 'remark') label.className = 'carrier-wide';
-      const input = document.createElement(key === 'service' || key === 'customsMethod' ? 'select' : 'input');
+      const input = document.createElement(key === 'service' ? 'select' : 'input');
       input.name = `carrier_${key}`;
       input.required = required;
       input.setAttribute('aria-label', name);
       if (input.tagName === 'SELECT') {
-        const options = key === 'customsMethod' ? ['买单报关', '报关退税'] : [];
+        const options = [];
         if (defaults[key] && !options.includes(defaults[key])) options.unshift(defaults[key]);
         input.append(new Option('请选择', ''), ...options.map((value) => new Option(value, value)));
         if (key === 'service') {
@@ -619,8 +619,13 @@
     showTemplateStatus(carrier);
   }
 
-  function readCarrierHeader(carrier, fields) {
-    const header = { ...defaultProfile(carrier) };
+  function readCarrierHeader(carrier, fields, store) {
+    const header = {
+      ...defaultProfile(carrier),
+      customsMethod: fields.get('customsMethod'),
+      insurance: fields.get('insurance'),
+      ...(carrier.id === 'tiehezi' ? { poNumber: store } : {}),
+    };
     for (const [key] of carrierDeclarations.headerFields) {
       if (fields.has(`carrier_${key}`)) header[key] = textValue(fields.get(`carrier_${key}`));
     }
@@ -883,7 +888,7 @@
       if (items.reduce((sum, item) => sum + item.cartons, 0) > 5000) {
         throw new Error('本次超过 5000 箱，请分批下载。');
       }
-      const header = readCarrierHeader(carrier, fields);
+      const header = readCarrierHeader(carrier, fields, shipping.store);
       shipping.channel = header.service;
       const stored = await readStored('declarationTemplates', carrier.id);
       const example = exampleProfile(carrier);
@@ -973,5 +978,9 @@
     button.addEventListener('click', () => button.closest('dialog').close());
   });
   window.addEventListener('focus', refreshProducts);
+  window.addEventListener('erp-refresh-products', refreshProducts);
+  byId('view-created-shipment').addEventListener('click', (event) => {
+    if (linkedShipment && window.erpOpenShipment?.(linkedShipment.id)) event.preventDefault();
+  });
   refreshProducts();
 })();

@@ -16,8 +16,10 @@
     'store-import': '订单明细导入',
   };
 
-  var $ = function (s) { return document.querySelector(s); };
-  var $$ = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
+  var embedded = document.getElementById('erp-store');
+  var root = embedded || document;
+  var $ = function (s) { return root.querySelector(s); };
+  var $$ = function (s) { return Array.prototype.slice.call(root.querySelectorAll(s)); };
   // 安全绑定：元素不存在时静默跳过，避免中断后续所有事件绑定
   function on(sel, evt, fn) {
     var el = $(sel);
@@ -44,7 +46,7 @@
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
   function toast(msg, isErr) {
-    var el = $('#toast'); if (!el) return;
+    var el = $('#store-toast'); if (!el) return;
     el.textContent = msg; el.className = 'toast ' + (isErr ? 'error' : '');
     setTimeout(function () { el.className = 'toast hidden'; }, 3200);
   }
@@ -60,7 +62,7 @@
     state.currentView = viewId;
     $$('.store-nav-btn').forEach(function (b) { b.classList.toggle('active', b.dataset.view === viewId); });
     $$('.store-module .view').forEach(function (v) { v.classList.toggle('active', v.id === viewId); });
-    $('#view-title').textContent = titles[viewId] || '';
+    if (!embedded) $('#view-title').textContent = titles[viewId] || '';
     if (!state.loaded[viewId]) {
       state.loaded[viewId] = true;
       if (viewId === 'store-overview') loadOverview();
@@ -373,9 +375,9 @@
     on('#order-chart', 'mouseleave', function () { tip.classList.add('hidden'); });
     on('#dash-refresh', 'click', function () { refreshAll(); toast('已刷新'); });
 
-    var fileInput = $('#import-file');
-    on('#btn-import', 'click', function () { if (fileInput) fileInput.click(); });
-    on('#import-file', 'change', function () {
+    var fileInput = $('#store-import-file');
+    on('#store-import-button', 'click', function () { if (fileInput) fileInput.click(); });
+    on('#store-import-file', 'change', function () {
       var f = fileInput.files && fileInput.files[0]; if (!f) return;
       var fd = new FormData(); fd.append('file', f);
       var impStore = ($('#import-store') || {}).value || '';
@@ -415,8 +417,16 @@
   function init() {
     var n = new Date();
     var z = function (x) { return String(x).padStart(2, '0'); };
-    $('#dash-time').textContent = n.getFullYear() + '-' + z(n.getMonth() + 1) + '-' + z(n.getDate()) + ' ' + z(n.getHours()) + ':' + z(n.getMinutes());
+    if (!embedded) $('#dash-time').textContent = n.getFullYear() + '-' + z(n.getMonth() + 1) + '-' + z(n.getDate()) + ' ' + z(n.getHours()) + ':' + z(n.getMinutes());
     bind();
+    if (embedded) {
+      var ready = loadMeta();
+      window.erpStore = {
+        open: function (viewId) { return ready.then(function () { switchView(viewId); }); },
+        refresh: refreshAll,
+      };
+      return;
+    }
     loadMeta().then(function () { switchView('store-overview'); });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

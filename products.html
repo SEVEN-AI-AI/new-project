@@ -8,8 +8,8 @@
   <link rel="stylesheet" href="./erp.css?v=20261215a" />
   <script src="./shipment-data.js?v=20261209b" defer></script>
   <script src="./vendor/fflate-0.8.3.umd.js" defer></script>
-  <script src="./carrier-declarations.js?v=20261215a" defer></script>
-  <script src="./product-catalog.js?v=20261215a" defer></script>
+  <script src="./carrier-declarations.js?v=20261215b" defer></script>
+  <script src="./product-catalog.js?v=20261215b" defer></script>
 </head>
 <body>
   <main class="main product-page">
@@ -121,6 +121,8 @@
             <label>店铺编码 <span aria-hidden="true">*</span><input name="store" aria-label="店铺编码" list="declaration-store-options" maxlength="30" placeholder="例如 BT3" autocomplete="off" required /><datalist id="declaration-store-options"></datalist></label>
             <label>客户单号<input id="declaration-order-format" aria-label="客户单号" value="店铺-年月日+001" readonly /></label>
             <label>物流商单号（选填）<input name="trackingNo" maxlength="100" placeholder="还没有单号可稍后补录" /></label>
+            <label>报关方式<select name="customsMethod" aria-label="报关方式"><option value="买单报关">买单报关</option><option value="报关退税">报关退税</option></select></label>
+            <label>购买保险<select name="insurance" aria-label="购买保险"><option value="否">否</option><option value="是">是</option></select></label>
           </div>
           <p>按北京时间生成，每个店铺每天从 001 开始。同批每个 SKU 递增，合并为一个货件。</p>
         </fieldset>

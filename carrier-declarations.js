@@ -11,12 +11,12 @@
     'service', 'customsMethod', 'receiverName', 'receiverAddress', 'receiverCity', 'receiverPostcode', 'receiverCountry',
   ];
   const headerFields = [
-    ['service', '服务类型'], ['customsMethod', '报关方式'],
+    ['service', '服务类型'],
     ['receiverName', '收件人姓名'], ['receiverCompany', '收件人公司'],
     ['receiverAddress', '收件人地址一'], ['receiverCity', '收件人城市'],
     ['receiverPostcode', '收件人邮编'], ['receiverCountry', '收件人国家二字代码'],
     ['warehouseCode', 'FBA / 平台仓库代码'], ['receiverState', '收件人省 / 州'],
-    ['receiverPhone', '收件人电话'], ['poNumber', '本票 PO Number / Store ID'],
+    ['receiverPhone', '收件人电话'],
     ['dpid', 'DPID'], ['identification', '识别号'], ['storeId', '店铺编号'], ['remark', '备注'],
   ];
   const addressFields = headerFields.filter(([key]) =>
@@ -65,7 +65,8 @@
       required: [...requiredProducts, ['materialEn', '英文材质']],
       header: (item, form) => ({
         B2: item.orderNo, B3: form.service, B4: form.customsMethod, B5: item.battery,
-        B6: item.magnet, B7: form.remark, B9: form.warehouseCode, B18: form.currency, B19: item.cartons,
+        B6: item.magnet, B7: [form.remark, `购买保险：${form.insurance}`].filter(Boolean).join('\n'),
+        B9: form.warehouseCode, B18: form.currency, B19: item.cartons,
       }),
       detail: (item, form, box) => [
         box, form.poNumber, item.englishName, item.name, item.hsCode, item.materialEn, item.material,
