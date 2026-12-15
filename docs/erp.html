@@ -4,10 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>美客多ERP系统</title>
-  <link rel="stylesheet" href="./styles.css?v=preview-2e07131" />
-  <link rel="stylesheet" href="./erp.css?v=preview-2e07131" />
+  <link rel="stylesheet" href="./styles.css?v=preview-ae8b9ef" />
+  <link rel="stylesheet" href="./erp.css?v=preview-ae8b9ef" />
   <link rel="stylesheet" href="./preview.css" />
-  <script src="./preview-data.js?v=preview-2e07131"></script>
+  <script src="./preview-data.js?v=preview-ae8b9ef"></script>
 </head>
 <body>
   <aside class="erp-preview-banner"><strong>ERP 测试版</strong><span>使用示例数据，导入和修改仅保存在当前浏览器。</span></aside>
@@ -202,6 +202,8 @@
                     <label data-field-label="送仓件数">送仓件数<input name="pieces" type="number" min="0" step="1" /></label>
                     <label data-field-label="总数量">总数量<input name="quantity" type="number" min="0" step="1" /></label>
                     <label data-field-label="体积(CBM)">体积(CBM)<input name="volume" type="number" min="0" step="0.001" /></label>
+                    <label data-field-label="货代账单方数">货代账单方数（CBM）<input name="billedVolume" type="number" min="0" step="0.001" /></label>
+                    <label data-field-label="每方报价">每方报价（￥/CBM）<input name="quotedCbmRate" type="number" min="0" step="0.01" /></label>
                     <label data-field-label="实重(KG)">实重(KG)<input name="weight" type="number" min="0" step="0.01" /></label>
                     <label data-field-label="费用(￥)">费用(￥)<input name="fee" type="number" min="0" step="0.01" /></label>
                     <label class="wide" data-field-label="备注">备注<textarea name="remark" rows="4" placeholder="填写异常原因、延误说明或跟进记录"></textarea></label>
@@ -252,7 +254,16 @@
         <section id="costs" class="view logistics-module">
           <div class="kpi-grid compact" id="cost-kpis"></div>
           <section class="panel">
-            <div class="panel-head"><h3>头程费用核算</h3><span>搜索单号会展示关联费用</span></div>
+            <div class="panel-head">
+              <h3>SKU 头程分摊对比</h3>
+              <label>选择 SKU <select id="cost-sku-filter" aria-label="头程费用 SKU"><option value="">全部 SKU</option></select></label>
+            </div>
+            <p class="muted">使用页面上方的店铺筛选，再选择 SKU。头程分摊按整票费用 ÷ 整票总数量计算。</p>
+            <p class="muted">方数差为账单方数减核算方数，旧货件缺少箱规时按记录的总方数核对。按方计费差额为整票费用减计费方数 × 每方报价。</p>
+            <div class="table-wrap"><table id="sku-cost-table" aria-label="SKU 头程分摊对比"></table></div>
+          </section>
+          <section class="panel">
+            <div class="panel-head"><h3>整票头程费用</h3><span>搜索单号会展示关联费用</span></div>
             <div class="table-wrap"><table id="cost-table"></table></div>
           </section>
         </section>
@@ -426,10 +437,10 @@
   <div id="toast" class="toast hidden"></div>
 
   <!-- 物流系统JS（不修改）-->
-  <script src="./shipment-data.js?v=preview-2e07131"></script>
-  <script src="./app.js?v=preview-2e07131"></script>
+  <script src="./shipment-data.js?v=preview-ae8b9ef"></script>
+  <script src="./app.js?v=preview-ae8b9ef"></script>
   <!-- 统一适配层 -->
-  <script src="./erp.js?v=preview-2e07131"></script>
+  <script src="./erp.js?v=preview-ae8b9ef"></script>
   <!-- 单品广告诊断（ad_records）独立渲染 -->
   <script>
   (function() {

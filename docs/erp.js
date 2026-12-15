@@ -277,11 +277,11 @@
       // 1. 动态加载广告CSS
       const cssLink = document.createElement('link');
       cssLink.rel = 'stylesheet';
-      cssLink.href = './ad-system.css?v=preview-2e07131';
+      cssLink.href = './ad-system.css?v=preview-ae8b9ef';
       document.head.appendChild(cssLink);
 
       // 2. 动态加载广告JS（做 $ 函数隔离）
-      const resp = await fetch('./ad-system.js?v=preview-2e07131', { cache: 'no-store' });
+      const resp = await fetch('./ad-system.js?v=preview-ae8b9ef', { cache: 'no-store' });
       if (!resp.ok) throw new Error('加载广告JS失败');
       let code = await resp.text();
 
@@ -522,9 +522,11 @@
       return true;
     };
     const query = new URLSearchParams(location.search);
+    const view = query.get('view');
     if (!window.erpOpenShipment(query.get('createdShipment'), true) &&
-        !window.erpOpenShipment(query.get('shipment')) && Object.hasOwn(embeddedViews, query.get('view'))) {
-      switchView(query.get('view'));
+        !window.erpOpenShipment(query.get('shipment')) &&
+        (Object.hasOwn(embeddedViews, view) || Object.hasOwn(logisticsTitles, view))) {
+      switchView(view);
     }
 
     console.log('[ERP] 统一系统初始化完成');

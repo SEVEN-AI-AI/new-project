@@ -816,8 +816,8 @@
       weight: Number(totals.weight.toFixed(2)),
       fee: null,
       remark: '',
-      declarationItems: items.map(({ sku, name, cartons, unitsPerCarton, quantity, orderNo }) =>
-        ({ sku, name, cartons, unitsPerCarton, quantity, ...(orderNo ? { orderNo } : {}) })),
+      declarationItems: items.map(({ sku, skuCode, name, model, cartons, unitsPerCarton, quantity, orderNo, lengthCm, widthCm, heightCm }) =>
+        ({ sku, skuCode, name, model, cartons, unitsPerCarton, quantity, orderNo, lengthCm, widthCm, heightCm })),
     };
     await shipmentImageStore(record.id, Object.fromEntries(items.map(({ sku, image }) => [sku, image])));
     try {

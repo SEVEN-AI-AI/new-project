@@ -22,6 +22,96 @@ const baseShipments = [
     "pieces": 2,
     "quantity": 24,
     "remark": "示例货件，仅供验收。"
+  },
+  {
+    "id": "demo-cost-1",
+    "trackingNo": "TEST-COST-1",
+    "provider": "测试货代 A",
+    "platform": "美客多",
+    "store": "测试店铺",
+    "orderDate": "2026-12-08",
+    "customerOrderNo": "DEMO-20261210001",
+    "channel": "测试线路",
+    "shipmentStatus": "在途",
+    "pieces": 2,
+    "quantity": 48,
+    "volume": 0.12,
+    "fee": 384,
+    "billedVolume": 0.12,
+    "quotedCbmRate": 3200,
+    "declarationItems": [
+      {
+        "sku": "TEST-A",
+        "name": "示例产品",
+        "cartons": 2,
+        "unitsPerCarton": 24,
+        "quantity": 48,
+        "orderNo": "DEMO-20261210001",
+        "lengthCm": 50,
+        "widthCm": 40,
+        "heightCm": 30
+      }
+    ]
+  },
+  {
+    "id": "demo-cost-2",
+    "trackingNo": "TEST-COST-2",
+    "provider": "测试货代 A",
+    "platform": "美客多",
+    "store": "测试店铺",
+    "orderDate": "2026-12-09",
+    "customerOrderNo": "DEMO-20261210002",
+    "channel": "测试线路",
+    "shipmentStatus": "在途",
+    "pieces": 3,
+    "quantity": 72,
+    "volume": 0.18,
+    "fee": 720,
+    "billedVolume": 0.21,
+    "quotedCbmRate": 3200,
+    "declarationItems": [
+      {
+        "sku": "TEST-A",
+        "name": "示例产品",
+        "cartons": 3,
+        "unitsPerCarton": 24,
+        "quantity": 72,
+        "orderNo": "DEMO-20261210002",
+        "lengthCm": 50,
+        "widthCm": 40,
+        "heightCm": 30
+      }
+    ]
+  },
+  {
+    "id": "demo-cost-3",
+    "trackingNo": "TEST-COST-3",
+    "provider": "测试货代 A",
+    "platform": "美客多",
+    "store": "测试分店",
+    "orderDate": "2026-12-10",
+    "customerOrderNo": "DEMO-20261210003",
+    "channel": "测试线路",
+    "shipmentStatus": "在途",
+    "pieces": 1,
+    "quantity": 24,
+    "volume": 0.06,
+    "fee": 192,
+    "billedVolume": 0.06,
+    "quotedCbmRate": 3200,
+    "declarationItems": [
+      {
+        "sku": "TEST-B",
+        "name": "示例产品",
+        "cartons": 1,
+        "unitsPerCarton": 24,
+        "quantity": 24,
+        "orderNo": "DEMO-20261210003",
+        "lengthCm": 50,
+        "widthCm": 40,
+        "heightCm": 30
+      }
+    ]
   }
 ];
 const costRows = [];
