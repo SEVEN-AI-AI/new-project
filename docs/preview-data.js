@@ -1,0 +1,385 @@
+// Static acceptance site only. The store and ads screens share one browser-local dataset.
+window.previewData = (() => {
+  'use strict';
+
+  const key = 'new-project.preview.store-and-ads.v1';
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Mexico_City' }).format(new Date());
+  const day = 86400000;
+  const iso = time => new Date(time).toISOString().slice(0, 10);
+  const shift = (date, days) => iso(Date.parse(date) + days * day);
+  const unique = values => [...new Set(values)].sort();
+  const sum = (rows, field) => rows.reduce((total, row) => total + Number(row[field] || 0), 0);
+  const between = (rows, start, end) => rows.filter(row => row.date >= start && row.date <= end);
+  const orderKey = row => JSON.stringify([row.date, row.sku, row.store]);
+
+  function escape(value) {
+    const span = document.createElement('span');
+    span.textContent = value ?? '';
+    return span.innerHTML;
+  }
+
+  function demoOrders(ads) {
+    return ads.map(({ date, store, sku, product_name, organic_sales, ad_sales }) => ({
+      date, store, sku, product_name, orders: organic_sales + ad_sales,
+      gmv: (organic_sales + ad_sales) * 19, demo: true,
+    }));
+  }
+
+  function seed() {
+    const ads = [];
+    for (let offset = 59; offset >= 0; offset--) {
+      const date = shift(today, -offset);
+      ['TEST-A', 'TEST-B'].forEach((sku, index) => {
+        const clicks = 21 + (offset * 7 + index * 3) % 35;
+        const orders = 2 + (offset + index) % 6;
+        ads.push({
+          id: ads.length + 1, date, year_month: date.slice(0, 7), sku,
+          store: index ? '测试店铺 B' : '测试店铺 A',
+          product_name: index ? '布艺收纳袋' : '桌面收纳盒',
+          impressions: 900 + clicks * 13, clicks, cpc_usd: 0.25, budget_usd: 20,
+          ad_sales: orders, organic_sales: 5 + (offset + index) % 8,
+          spend: clicks * 0.25, revenue: orders * 19, unit_profit: 6,
+        });
+      });
+    }
+    return { ads, orders: demoOrders(ads), history: [], extraSkus: [], extraMonths: [] };
+  }
+
+  function read() {
+    const saved = localStorage.getItem(key);
+    if (saved) return JSON.parse(saved);
+    const data = seed();
+    localStorage.setItem(key, JSON.stringify(data));
+    return data;
+  }
+
+  function totals(orders, ads) {
+    const gmv = sum(orders, 'gmv');
+    const spend = sum(ads, 'spend');
+    return {
+      gmv, orders: sum(orders, 'orders'), skus: new Set(orders.map(row => row.sku)).size,
+      ad_spend: spend, ad_gmv: sum(ads, 'revenue'),
+      roi: spend ? gmv / spend : null, tacos: gmv ? spend / gmv * 100 : null,
+    };
+  }
+
+  function periodBounds(date, period) {
+    const anchor = new Date(date);
+    if (period === 'month') {
+      const nextMonth = Date.UTC(anchor.getUTCFullYear(), anchor.getUTCMonth() + 1, 1);
+      return [date.slice(0, 7) + '-01', iso(nextMonth - day)];
+    }
+    if (period === 'week') {
+      const monday = shift(date, -((anchor.getUTCDay() + 6) % 7));
+      return [monday, shift(monday, 6)];
+    }
+    return [date, date];
+  }
+
+  function overview(orders, ads, date, period) {
+    const [start, end] = periodBounds(date, period);
+    const aggregate = (from, to) => totals(between(orders, from, to), between(ads, from, to));
+    const previous = periodBounds(shift(start, -1), period);
+    const lastYear = period === 'month' ? (Number(start.slice(0, 4)) - 1) + start.slice(4) : shift(start, -364);
+    const current = aggregate(start, end);
+    const result = {
+      start, end, current, daily: [], delta: {},
+      mom: aggregate(...previous), yoy: aggregate(...periodBounds(lastYear, period)),
+    };
+    for (const mode of ['mom', 'yoy']) {
+      result.delta[mode] = {};
+      for (const [field, value] of Object.entries(current)) {
+        const prior = result[mode][field];
+        result.delta[mode][field] = prior && value != null ? (value - prior) / Math.abs(prior) * 100 : null;
+      }
+    }
+    for (let date = start; date <= end; date = shift(date, 1)) {
+      result.daily.push({ date, ...aggregate(date, date) });
+    }
+    return result;
+  }
+
+  function orderChart(orders, date, sku, days) {
+    const axis = sku ? 'date' : 'sku';
+    const start = sku ? shift(date, 1 - days) : date;
+    const details = between(orders, start, date).filter(row => !sku || row.sku === sku);
+    const groups = new Map();
+    for (const row of details) {
+      const label = row[axis];
+      if (!groups.has(label)) groups.set(label, { ...row, label, orders: 0, gmv: 0 });
+      const group = groups.get(label);
+      group.orders += row.orders;
+      group.gmv += row.gmv;
+    }
+    const bars = [...groups.values()].sort((a, b) => sku ? a.date.localeCompare(b.date) : b.gmv - a.gmv);
+    details.sort((a, b) => b.date.localeCompare(a.date) || b.gmv - a.gmv);
+    return { date, start, end: date, axis, bars, details, summary: totals(details, []) };
+  }
+
+  function adRecords(ads, query) {
+    const records = between(ads, query.get('start') || '', query.get('end') || '9999-12-31')
+      .map(row => ({ ...row, site: 'MX', product_sku: row.sku, orders: row.ad_sales,
+        sales: row.revenue, product_name: escape(row.product_name) }))
+      .sort((a, b) => b.date.localeCompare(a.date));
+    const summary = {};
+    for (const field of ['impressions', 'clicks', 'spend', 'orders', 'sales']) {
+      summary['total_' + field] = sum(records, field);
+    }
+    return { records, summary };
+  }
+
+  async function get(url) {
+    const { pathname, searchParams: query } = new URL(url, location.href);
+    const path = pathname.replace(/^\/api\//, '/');
+    const data = read();
+    const store = query.get('store');
+    const sku = query.get('sku');
+    const date = query.get('date') || today;
+    const byStore = row => !store || row.store === store;
+    const orders = data.orders.filter(byStore);
+    const ads = data.ads.filter(row => byStore(row) && (!sku || row.sku === sku));
+    switch (path) {
+      case '/dashboard/meta': {
+        const dates = unique(orders.map(row => row.date)).reverse();
+        return { dates, latest_date: dates[0], skus: unique(orders.map(row => row.sku)),
+          stores: unique([...orders, ...ads].map(row => row.store)) };
+      }
+      case '/dashboard/overview': return overview(orders, ads, date, query.get('period'));
+      case '/dashboard/order-chart': return orderChart(orders, date, sku, Number(query.get('days')) || 30);
+      case '/dashboard/imports': return data.history;
+      case '/ads': return ads;
+      case '/ads/months': return unique([...data.extraMonths, ...ads.map(row => row.year_month)]);
+      case '/ads/skus': return unique([...data.extraSkus, ...ads.map(row => row.sku)]);
+      case '/ad-records': return adRecords(ads, query);
+      case '/ad-records/skus': return unique(ads.map(row => row.sku));
+      case '/ad-records/stores': return unique(ads.map(row => row.store));
+      case '/profit':
+        return ads.filter(row => row.year_month === query.get('month')).map(row => {
+          const quantity = row.organic_sales + row.ad_sales;
+          const gross = quantity * (row.unit_profit || 0);
+          return { ...row, quantity, gross_profit: gross, ad_spend: row.spend, net_profit: gross - row.spend };
+        });
+      default: throw new Error('测试站不支持该查询');
+    }
+  }
+
+  let spreadsheetLibrary;
+  function loadExcel() {
+    if (!spreadsheetLibrary) {
+      spreadsheetLibrary = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = './vendor/xlsx-0.20.3.full.min.js';
+        script.onload = () => resolve(window.XLSX);
+        script.onerror = () => {
+          spreadsheetLibrary = null;
+          reject(new Error('Excel 组件加载失败，请重试'));
+        };
+        document.head.appendChild(script);
+      });
+    }
+    return spreadsheetLibrary;
+  }
+
+  const headers = {
+    date: ['日期', '销售日期', '订单日期', 'fecha de venta', 'order date', 'sale date', 'date'],
+    sku: ['sku', '商品编码', '卖家sku', 'seller sku', '型号'], store: ['店铺', 'store'],
+    product_name: ['商品标题', '商品名称', 'product title', 'item title', 'titulo'],
+    orders: ['销量', '单位', '数量', 'units', 'quantity', 'unidades'],
+    gmv: ['产品收入(USD)', '产品收入', '销售额(USD)', 'product revenue', 'item revenue', 'ingreso por producto', 'sales'],
+    impressions: ['曝光', '曝光量', 'impressions'], clicks: ['点击', '点击量', 'clicks'],
+    cpc_usd: ['CPC(USD)', 'CPC(US)', 'CPC'], budget_usd: ['预算', 'budget'],
+    organic_sales: ['自然销量', '自然订单'], ad_sales: ['广告销量', '广告订单'],
+    spend: ['花费(US)', '花费(USD)', '花费', '广告花费', 'spend'],
+    revenue: ['收入(US)', '收入(USD)', '收入', '销售额', '广告销售额', 'revenue'],
+    unit_profit: ['单件利润'], problem: ['问题'], action: ['调整动作'], note: ['运营感受'],
+  };
+  const normalize = value => String(value ?? '').toLowerCase().replace(/\s+/g, '').replace(/（/g, '(').replace(/）/g, ')');
+  const aliases = new Map(Object.entries(headers).flatMap(([key, names]) => names.map(name => [normalize(name), key])));
+
+  function parseDate(value) {
+    if (value instanceof Date) return iso(Date.UTC(value.getFullYear(), value.getMonth(), value.getDate()));
+    if (typeof value === 'number') return iso(Date.UTC(1899, 11, 30) + Math.floor(value) * day);
+    const text = String(value || '').trim();
+    const date = text.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+    if (date) return iso(Date.UTC(+date[1], +date[2] - 1, +date[3]));
+    const match = text.match(/^([一二三四五六七八九十]+)月\s*(\d+)[,，]?\s*(\d{4})/);
+    if (match) {
+      const month = '一 二 三 四 五 六 七 八 九 十 十一 十二'.split(' ').indexOf(match[1]);
+      if (month >= 0) return iso(Date.UTC(+match[3], month, +match[2]));
+    }
+    const time = Date.parse(text);
+    return Number.isFinite(time) ? iso(time) : '';
+  }
+
+  function identifier(value) {
+    const text = String(value ?? '').trim();
+    if (!text || /[<>"'&]/.test(text)) throw new Error('请检查 SKU 或店铺名称');
+    return text;
+  }
+
+  function numeric(value) {
+    const number = Number(String(value ?? '').replace(/[$,\s]/g, ''));
+    if (!Number.isFinite(number)) throw new Error('报表包含无法识别的数值');
+    return number;
+  }
+
+  async function parseFile(file, isOrder, store) {
+    const excel = await loadExcel();
+    const bytes = await file.arrayBuffer();
+    const book = excel.read(bytes, { type: 'array', cellDates: true, codepage: 65001 });
+    const rows = [];
+    for (const sheet of book.SheetNames) {
+      const grid = excel.utils.sheet_to_json(book.Sheets[sheet], { header: 1, defval: '', blankrows: false });
+      const first = grid.slice(0, 15).findIndex(row => {
+        const keys = row.map(value => aliases.get(normalize(value)));
+        return keys.includes('date') && (isOrder ? keys.includes('sku') && keys.includes('gmv')
+          : keys.includes('impressions') || keys.includes('spend'));
+      });
+      if (first < 0) continue;
+      const keys = grid[first].map(value => aliases.get(normalize(value)));
+      for (const values of grid.slice(first + 1)) {
+        const row = Object.fromEntries(keys.map((field, i) => [field, values[i]]).filter(([field]) => field));
+        const date = parseDate(row.date);
+        if (!date || (isOrder && !row.sku)) continue;
+        const record = { date, sku: identifier(row.sku || sheet), store: identifier(store || row.store || '跨境1店'),
+          product_name: String(row.product_name || row.sku || sheet) };
+        if (isOrder) {
+          record.orders = numeric(row.orders || 1);
+          record.gmv = numeric(row.gmv);
+        } else {
+          record.year_month = date.slice(0, 7);
+          for (const field of ['impressions', 'clicks', 'cpc_usd', 'budget_usd', 'organic_sales', 'ad_sales', 'spend', 'revenue']) {
+            record[field] = numeric(row[field]);
+          }
+          if (row.unit_profit !== undefined) record.unit_profit = numeric(row.unit_profit);
+          for (const field of ['note', 'problem', 'action']) record[field] = String(row[field] ?? '');
+        }
+        rows.push(record);
+      }
+    }
+    if (!rows.length) throw new Error('未找到可导入的明细，请核对日期和表头。');
+    return rows;
+  }
+
+  function importOrders(data, rows, file) {
+    const batch = new Map();
+    for (const row of rows) {
+      const key = orderKey(row);
+      const existing = batch.get(key);
+      if (existing) {
+        existing.gmv += row.gmv;
+        existing.orders += row.orders;
+      } else batch.set(key, { ...row });
+    }
+    data.orders = data.orders.filter(row => !batch.has(orderKey(row))).concat([...batch.values()]);
+    const dates = unique(rows.map(row => row.date));
+    const result = { date_from: dates[0], date_to: dates.at(-1), imported: batch.size,
+      detail_rows: rows.length, summary: totals(rows.filter(row => row.date === dates.at(-1)), []) };
+    data.history.unshift({ id: (data.history[0]?.id || 0) + 1, source_file: file.name, record_count: batch.size,
+      import_time: new Date().toLocaleString('zh-CN'), status: '成功', note: rows[0].store,
+      date_from: result.date_from, date_to: result.date_to });
+    data.history = data.history.slice(0, 50);
+    return result;
+  }
+
+  function importAds(data, rows, file) {
+    const indexed = new Map(data.ads.map(row => [orderKey(row), row]));
+    let nextId = Math.max(0, ...data.ads.map(row => row.id)) + 1;
+    for (const row of rows) {
+      const key = orderKey(row);
+      const existing = indexed.get(key);
+      indexed.set(key, { ...existing, ...row, id: existing?.id ?? nextId++ });
+    }
+    data.ads = [...indexed.values()];
+    return { records: rows.length, file: file.name, sku: rows[0].sku, month: rows[0].year_month };
+  }
+
+  async function exportAds(month) {
+    try {
+      const excel = await loadExcel();
+      const rows = read().ads.filter(row => !month || row.year_month === month);
+      if (!rows.length) throw new Error('当前月份没有可导出的数据');
+      const fields = Object.keys(headers).filter(key => !['gmv', 'orders'].includes(key));
+      const grid = [fields.map(key => headers[key][0]), ...rows.map(row => fields.map(key => row[key] ?? ''))];
+      const book = excel.utils.book_new();
+      excel.utils.book_append_sheet(book, excel.utils.aoa_to_sheet(grid), '广告数据');
+      excel.writeFile(book, '广告数据-' + month + '.xlsx');
+    } catch (error) {
+      window.showToast(error.message, 'error');
+    }
+  }
+
+  function calculateWeeks(data, month) {
+    const groups = new Map();
+    for (const row of data.ads.filter(row => row.year_month === month)) {
+      const [monday] = periodBounds(row.date, 'week');
+      const key = JSON.stringify([row.store, row.sku, monday]);
+      if (!groups.has(key)) groups.set(key, { sku: row.sku, store: row.store, monday, sales: 0, spend: 0, revenue: 0 });
+      const week = groups.get(key);
+      week.sales += row.organic_sales + row.ad_sales;
+      week.spend += row.spend;
+      week.revenue += row.revenue;
+    }
+    data.weeks ??= {};
+    data.weeks[month] = [...groups.values()];
+  }
+
+  async function change(path, body) {
+    const file = body instanceof FormData && body.get('file');
+    const isOrder = path === '/dashboard/import-file';
+    const rows = file && await parseFile(file, isOrder, body.get('store'));
+    const data = read();
+    let result = {};
+    if (isOrder) result = importOrders(data, rows, file);
+    else if (path === '/sync/excel-file') result = importAds(data, rows, file);
+    else if (path === '/dashboard/demo') {
+      const real = data.orders.filter(row => !row.demo);
+      const existing = new Set(real.map(orderKey));
+      const demo = demoOrders(data.ads).filter(row => !existing.has(orderKey(row)));
+      data.orders = real.concat(demo);
+      result.count = demo.length;
+    } else if (path === '/dashboard/orders?source=demo') {
+      const before = data.orders.length;
+      data.orders = data.orders.filter(row => !row.demo);
+      result.deleted = before - data.orders.length;
+    } else if (path === '/profit') {
+      for (const row of data.ads) {
+        if (row.sku === body.sku && row.date === body.date && (!body.store || row.store === body.store)) {
+          row.unit_profit = body.unit_profit;
+        }
+      }
+    } else if (path === '/ads/skus') {
+      result.sku = identifier(body.sku);
+      data.extraSkus = unique([...data.extraSkus, result.sku]);
+    } else if (path === '/ads/months') {
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(body.month)) return { error: '月份格式应为 YYYY-MM' };
+      data.extraMonths = unique([...data.extraMonths, body.month]);
+    } else if (path.startsWith('/ads/skus/')) {
+      const sku = decodeURIComponent(path.slice('/ads/skus/'.length));
+      data.ads = data.ads.filter(row => row.sku !== sku);
+      data.extraSkus = data.extraSkus.filter(value => value !== sku);
+    } else if (path.startsWith('/ads/months/')) {
+      const month = path.slice('/ads/months/'.length);
+      data.ads = data.ads.filter(row => row.year_month !== month);
+      data.extraMonths = data.extraMonths.filter(value => value !== month);
+    } else if (/^\/ads\/\d+$/.test(path)) {
+      const row = data.ads.find(row => row.id === Number(path.split('/').at(-1)));
+      if (!row) throw new Error('该明细已删除，请刷新');
+      Object.assign(row, body);
+    } else if (path === '/weekly/calculate') calculateWeeks(data, body.month);
+    else throw new Error('请通过浏览按钮选择本地文件');
+    localStorage.setItem(key, JSON.stringify(data));
+    return { ok: true, ...result };
+  }
+
+  async function request(url, options = {}) {
+    try {
+      const result = options.method ? await change(url.replace(/^\/api\//, '/'), options.body) : await get(url);
+      return Response.json(result);
+    } catch (error) {
+      return Response.json({ ok: false, error: error.message }, { status: 400 });
+    }
+  }
+
+  return { request, get, post: change, put: change, remove: change, exportAds, escape, today };
+})();

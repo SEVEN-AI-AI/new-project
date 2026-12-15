@@ -69,7 +69,7 @@
           switchView('dashboard');
         } else if (groupName === 'store') {
           // 店铺管理：点分组标题直接进入店铺看板（无需再点子项）
-          window.location.href = './store.html';
+          window.location.href = './store.html?v=preview-46422a2';
           return;
         }
 
@@ -115,7 +115,7 @@
       adModule.classList.add('active');
       // 筛选器切换
       if (logFilters) logFilters.style.display = 'none';
-      if (adFilters) adFilters.style.display = '';
+      if (adFilters) adFilters.style.display = viewId === 'ad-detail' ? 'none' : '';
       // 头像颜色
       headerAvatar.style.background = 'var(--ad-gradient)';
       headerAvatar.style.boxShadow = '0 10px 22px rgba(124, 58, 237, 0.28)';
@@ -174,7 +174,7 @@
     // Route inside the ads module.
     if (isAdView && state.currentModule === 'ads') {
       if (logFilters) logFilters.style.display = 'none';
-      if (adFilters) adFilters.style.display = '';
+      if (adFilters) adFilters.style.display = viewId === 'ad-detail' ? 'none' : '';
       if (!state.adLoaded || !state.adInitDone || !window._adApp) {
         state.pendingAdView = viewId;
       } else {
@@ -250,11 +250,11 @@
       // 1. 动态加载广告CSS
       const cssLink = document.createElement('link');
       cssLink.rel = 'stylesheet';
-      cssLink.href = './ad-system.css?v=2026052001';
+      cssLink.href = './ad-system.css?v=preview-46422a2';
       document.head.appendChild(cssLink);
 
       // 2. 动态加载广告JS（做 $ 函数隔离）
-      const resp = await fetch('./ad-system.js?v=2026052001', { cache: 'no-store' });
+      const resp = await fetch('./ad-system.js?v=preview-46422a2', { cache: 'no-store' });
       if (!resp.ok) throw new Error('加载广告JS失败');
       let code = await resp.text();
 
