@@ -40,7 +40,7 @@
   let generatingDeclaration = false;
 
   const catalogDatabase = new Promise((resolve, reject) => {
-    const open = indexedDB.open('new-project.preview.product-catalog', 3);
+    const open = indexedDB.open(productCatalogDatabaseName, 3);
     open.onupgradeneeded = (event) => {
       if (event.oldVersion === 0) {
         const records = open.result.createObjectStore('products', { keyPath: 'sku' });
@@ -155,8 +155,8 @@
     }
   }
 
-  async function allocateOrderNumbers(store, count) {
-    const prefix = orderPrefix(store);
+  async function allocateOrderNumbers(store, count, date) {
+    const prefix = `${store}-${date}`;
     const db = await catalogDatabase;
     return new Promise((resolve, reject) => {
       const transaction = db.transaction('declarationSequences', 'readwrite');
@@ -834,21 +834,20 @@
     notice.hidden = false;
   }
 
-  function createDeclarationShipment(items, shipping) {
+  async function createDeclarationShipment(items, shipping, date) {
     const trackingNo = shipping.trackingNo.toLowerCase();
-    if (trackingNo && declarationShipmentRecords().some((row) => row.trackingNo?.toLowerCase() === trackingNo)) {
-      throw new Error('该物流商单号已有货件，请核对单号，或选择仅下载报关单。');
-    }
     const totals = items.reduce((totals, item) => ({
       cartons: totals.cartons + item.cartons,
       quantity: totals.quantity + item.quantity,
       volume: totals.volume + item.lengthCm * item.widthCm * item.heightCm * item.cartons / 1e6,
-    }), { cartons: 0, quantity: 0, volume: 0 });
+      weight: totals.weight + item.cartonGrossWeight * item.cartons,
+    }), { cartons: 0, quantity: 0, volume: 0, weight: 0 });
     if (!Number.isSafeInteger(totals.quantity)) throw new Error('总件数超出可保存范围，请分批生成货件。');
     const id = Array.from(crypto.getRandomValues(new Uint32Array(2)), (value) => value.toString(16).padStart(8, '0')).join('');
     const record = {
       id: `custom-declaration-${id}`,
-      orderDate: '',
+      orderDate: date,
+      customerOrderNo: items.map((item) => item.orderNo).join('、'),
       platform: shipping.platform,
       store: shipping.store,
       provider: shipping.provider,
@@ -856,7 +855,7 @@
       platformShipmentNo: '',
       channel: shipping.channel || '',
       shipmentStatus: '在途',
-      warehouseDate: '',
+      warehouseDate: date,
       departureDate: '',
       portArrivalDate: '',
       truckDate: '',
@@ -864,14 +863,23 @@
       promisedDays: null,
       pieces: totals.cartons,
       quantity: totals.quantity,
-      volume: Number(totals.volume.toFixed(3)),
-      weight: null,
+      volume: Number(totals.volume.toFixed(2)),
+      weight: Number(totals.weight.toFixed(2)),
       fee: null,
       remark: '',
       declarationItems: items.map(({ sku, name, cartons, unitsPerCarton, quantity, orderNo }) =>
         ({ sku, name, cartons, unitsPerCarton, quantity, ...(orderNo ? { orderNo } : {}) })),
     };
-    writeShipmentRecord(record);
+    await shipmentImageStore(record.id, Object.fromEntries(items.map(({ sku, image }) => [sku, image])));
+    try {
+      if (trackingNo && declarationShipmentRecords().some((row) => row.trackingNo?.toLowerCase() === trackingNo)) {
+        throw new Error('该物流商单号已有货件，请核对单号，或选择仅下载报关单。');
+      }
+      writeShipmentRecord(record);
+    } catch (error) {
+      await shipmentImageStore(record.id, null).catch(() => {});
+      throw error;
+    }
     return record;
   }
 
@@ -958,7 +966,8 @@
         if (!warehouse) throw new Error('请选择原模板中的收件人。');
         Object.assign(header, warehouse);
       }
-      const orderNumbers = await allocateOrderNumbers(shipping.store, items.length);
+      const date = businessDate();
+      const orderNumbers = await allocateOrderNumbers(shipping.store, items.length, date);
       items.forEach((item, index) => { item.orderNo = orderNumbers[index]; });
       const files = [];
       for (const product of items) {
@@ -983,7 +992,9 @@
           name: `${shipping.provider}-报关单-${items[0].orderNo}.zip`,
         };
       }
-      if (createShipment && !linkedShipment) linkedShipment = createDeclarationShipment(items, shipping);
+      if (createShipment && !linkedShipment) {
+        linkedShipment = await createDeclarationShipment(items, shipping, `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6)}`);
+      }
       download(archive.content, archive.type, archive.name);
     } catch (error) {
       const message = error instanceof DOMException ? '无法生成报关单，请检查浏览器站点存储后重试。' : error.message;
@@ -997,6 +1008,9 @@
     const orderRange = items.length === 1 ? items[0].orderNo : `${items[0].orderNo} 至 ${items.at(-1).orderNo}`;
     const message = `已生成 ${items.length} 份报关单${linkedShipment ? '并创建 1 个货件' : ''}。客户单号 ${orderRange}。`;
     showNotice(message, linkedShipment);
+    if (linkedShipment && !window.erpOpenShipment?.(linkedShipment.id)) {
+      location.assign(byId('view-created-shipment').href);
+    }
   });
 
   search.addEventListener('input', renderProducts);

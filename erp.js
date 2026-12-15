@@ -126,11 +126,12 @@
     $('#page-eyebrow').textContent = name === 'products' ? '基础数据' : '店铺管理';
     $('#view-title').textContent = embeddedViews[viewId];
     activeNav(viewId);
-    panel.hidden = false;
     panel.setAttribute('aria-busy', 'true');
     try {
       await loadEmbeddedPage(name, panel);
-      if (name === 'store' && state.currentView === viewId) await window.erpStore.open(viewId);
+      if (state.currentView !== viewId) return;
+      if (name === 'store') await window.erpStore.open(viewId);
+      if (state.currentView === viewId) panel.hidden = false;
     } catch (error) {
       if (state.currentView === viewId) showToast(error.message, 'error');
     } finally {
@@ -494,8 +495,9 @@
     $$('#ad-module > .view').forEach(v => v.classList.remove('active'));
 
     window.erpOpenShipment = (id) => {
-      const records = mergeShipmentRecords(readShipmentList(storageKey), readShipmentList(editedBaseKey), readShipmentList(deletedBaseKey));
-      const record = records.find((row) => row.id === id && row.declarationItems);
+      if (!id) return false;
+      customShipments = readShipmentList(storageKey);
+      const record = rawShipments().find((row) => row.id === id && row.declarationItems);
       if (!record) return false;
       fillForm(record);
       switchView('create');

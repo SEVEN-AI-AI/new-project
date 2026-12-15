@@ -61,7 +61,8 @@ function searchContext() {
   if (!search) return { search, shipmentMatches: [], costMatches: [], shipmentIds: new Set(), costNos: new Set() };
   const allShipments = shipments();
   const directShipment = allShipments.filter((row) => keyOf(shipmentDisplayNo(row)).includes(search)
-    || row.declarationItems?.some((item) => keyOf(item.sku).includes(search)));
+    || keyOf(row.customerOrderNo).includes(search)
+    || row.declarationItems?.some((item) => keyOf(item.sku).includes(search) || keyOf(item.orderNo).includes(search)));
   const directCost = costRows.filter((row) => keyOf(row.no).includes(search));
   const isRelated = (shipment, cost) => {
     const exactNo = keyOf(shipment.trackingNo) === keyOf(cost.no);
@@ -297,7 +298,7 @@ function renderAll() {
     { label: "渠道", render: (r) => r.channel },
     { label: "送仓件数", render: (r) => r.pieces ?? "-" },
     { label: "总数量", render: (r) => r.qty },
-    { label: "体积(CBM)", render: (r) => r.volume ?? "-" },
+    { label: "体积(CBM)", render: (r) => r.declarationItems ? fmtNum(r.volume, 2) : (r.volume ?? "-") },
     { label: "实重(KG)", render: (r) => r.weight ?? "-" },
     { label: "头程费用", render: (r) => fmtMoney(r.totalCost) },
     { label: "平均头程费", render: (r) => `¥${fmtNum(r.avgCost, 2)}` },
@@ -380,6 +381,7 @@ function formValues() {
     ...(existing?.declarationItems ? { declarationItems: existing.declarationItems } : {}),
     id: data.recordId || `custom-${Date.now()}`,
     orderDate: data.orderDate,
+    customerOrderNo: data.customerOrderNo.trim(),
     platform: data.platform.trim(),
     store: data.store.trim(),
     provider: data.provider.trim(),
@@ -403,7 +405,8 @@ function formValues() {
 }
 
 function renderFormCalc() {
-  const calc = computedFromData(formDataObject());
+  const data = formDataObject();
+  const calc = computedFromData(data);
   const put = (id, value) => { $(id).textContent = value == null ? "--" : `${value}天`; };
   put("#calc-wait", calc.waitDays);
   put("#calc-first", calc.firstLegDays);
@@ -412,6 +415,11 @@ function renderFormCalc() {
   put("#calc-from-departure", calc.fromDepartureDays);
   put("#calc-total", calc.totalDays);
   $("#calc-diff").textContent = calc.diff == null ? "--" : `${calc.diff > 0 ? "+" : ""}${calc.diff}天`;
+  const unitFee = data.fee !== "" && Number(data.quantity) > 0
+    ? fmtNum(Number(data.fee) / Number(data.quantity), 2) : "-";
+  $("#linked-shipment-items").querySelectorAll(".sku-unit-fee").forEach((cell) => {
+    cell.textContent = unitFee;
+  });
 }
 
 function fillForm(row) {
@@ -421,10 +429,13 @@ function fillForm(row) {
     if (field) field.value = value ?? "";
   });
   form.elements.recordId.value = row.id;
+  form.elements.customerOrderNo.value = row.customerOrderNo
+    ?? row.declarationItems?.map(item => item.orderNo).filter(Boolean).join("、") ?? "";
+  if (row.declarationItems && row.volume != null) form.elements.volume.value = fmtNum(row.volume, 2);
   form.elements.trackingNo.required = !row.declarationItems;
   const trackingLabel = $("#tracking-no-label");
   if (trackingLabel) trackingLabel.textContent = row.declarationItems ? "物流商单号（选填）" : "物流商单号 *";
-  showDeclarationItems(row.declarationItems);
+  showDeclarationItems(row.declarationItems, row.id);
   $("#save-btn").textContent = "保存修改";
   $("#cancel-edit").style.display = "inline-flex";
   renderFormCalc();
@@ -448,18 +459,41 @@ function shipmentDisplayNo(row) {
   return row.trackingNo || (row.declarationItems ? `待补单号 · ${row.id.slice(-6).toUpperCase()}` : "-");
 }
 
-function showDeclarationItems(items = []) {
+const declarationImageUrls = [];
+
+function showDeclarationItems(items = [], shipmentId) {
   const panel = $("#linked-shipment-items");
   if (!panel) return;
   panel.hidden = !items.length;
+  for (const url of declarationImageUrls.splice(0)) URL.revokeObjectURL(url);
+  const imageCells = [];
   const rows = items.map((item) => {
     const row = document.createElement("tr");
-    for (const value of [item.sku, item.name, item.cartons, item.unitsPerCarton, item.quantity, item.orderNo || "—"]) {
+    row.insertCell().textContent = item.sku;
+    const imageCell = row.insertCell();
+    imageCell.textContent = "-";
+    imageCells.push(imageCell);
+    for (const value of [item.name, item.cartons, item.unitsPerCarton, item.quantity]) {
       row.insertCell().textContent = value;
     }
+    row.insertCell().className = "sku-unit-fee";
+    row.insertCell().textContent = item.orderNo || "-";
     return row;
   });
   panel.querySelector("tbody").replaceChildren(...rows);
+  if (!items.length) return;
+  shipmentImageStore(shipmentId).then((images) => images ?? readCatalogImages(items.map(item => item.sku))).then((images) => {
+    imageCells.forEach((cell, index) => {
+      const sku = items[index].sku;
+      if (!cell.isConnected || !(images[sku] instanceof Blob)) return;
+      const image = document.createElement("img");
+      image.className = "product-thumbnail";
+      image.alt = `${sku} 图片`;
+      image.src = URL.createObjectURL(images[sku]);
+      declarationImageUrls.push(image.src);
+      cell.replaceChildren(image);
+    });
+  }).catch(() => {});
 }
 
 function setupInlineClearButtons() {
@@ -610,6 +644,7 @@ function deleteRecord(id) {
   } else {
     customShipments = readShipmentList(storageKey).filter((row) => row.id !== id);
     localStorage.setItem(storageKey, JSON.stringify(customShipments));
+    if (id.startsWith("custom-declaration-")) shipmentImageStore(id, null).catch(() => {});
   }
 }
 

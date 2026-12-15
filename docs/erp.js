@@ -126,11 +126,12 @@
     $('#page-eyebrow').textContent = name === 'products' ? '基础数据' : '店铺管理';
     $('#view-title').textContent = embeddedViews[viewId];
     activeNav(viewId);
-    panel.hidden = false;
     panel.setAttribute('aria-busy', 'true');
     try {
       await loadEmbeddedPage(name, panel);
-      if (name === 'store' && state.currentView === viewId) await window.erpStore.open(viewId);
+      if (state.currentView !== viewId) return;
+      if (name === 'store') await window.erpStore.open(viewId);
+      if (state.currentView === viewId) panel.hidden = false;
     } catch (error) {
       if (state.currentView === viewId) showToast(error.message, 'error');
     } finally {
@@ -276,11 +277,11 @@
       // 1. 动态加载广告CSS
       const cssLink = document.createElement('link');
       cssLink.rel = 'stylesheet';
-      cssLink.href = './ad-system.css?v=preview-108a1e7';
+      cssLink.href = './ad-system.css?v=preview-e6c4cb9';
       document.head.appendChild(cssLink);
 
       // 2. 动态加载广告JS（做 $ 函数隔离）
-      const resp = await fetch('./ad-system.js?v=preview-108a1e7', { cache: 'no-store' });
+      const resp = await fetch('./ad-system.js?v=preview-e6c4cb9', { cache: 'no-store' });
       if (!resp.ok) throw new Error('加载广告JS失败');
       let code = await resp.text();
 
@@ -494,8 +495,9 @@
     $$('#ad-module > .view').forEach(v => v.classList.remove('active'));
 
     window.erpOpenShipment = (id) => {
-      const records = mergeShipmentRecords(readShipmentList(storageKey), readShipmentList(editedBaseKey), readShipmentList(deletedBaseKey));
-      const record = records.find((row) => row.id === id && row.declarationItems);
+      if (!id) return false;
+      customShipments = readShipmentList(storageKey);
+      const record = rawShipments().find((row) => row.id === id && row.declarationItems);
       if (!record) return false;
       fillForm(record);
       switchView('create');

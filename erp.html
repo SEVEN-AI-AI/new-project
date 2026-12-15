@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>美客多ERP系统</title>
   <link rel="stylesheet" href="./styles.css?v=202605110001" />
-  <link rel="stylesheet" href="./erp.css?v=20261215b" />
+  <link rel="stylesheet" href="./erp.css?v=20261215c" />
 </head>
 <body>
   <div class="shell">
@@ -164,6 +164,7 @@
                     <label data-field-label="服务商">服务商 *<input name="provider" list="provider-options" placeholder="选择或输入服务商" required /></label>
                     <label data-field-label="物流渠道">物流渠道<input name="channel" list="channel-options" placeholder="选择或输入渠道" /></label>
                     <label data-field-label="物流商单号"><span id="tracking-no-label">物流商单号 *</span><input name="trackingNo" placeholder="请输入物流商单号" required /></label>
+                    <label data-field-label="客户单号">客户单号<input name="customerOrderNo" placeholder="客户单号" /></label>
                     <label data-field-label="平台">平台 *<input name="platform" list="platform-options" placeholder="选择或输入平台" required /></label>
                     <label data-field-label="店铺">店铺<input name="store" list="store-options" placeholder="选择或输入店铺" /></label>
                     <label data-field-label="平台货件号">平台货件号<input name="platformShipmentNo" placeholder="请输入平台货件号" /></label>
@@ -203,7 +204,7 @@
                   <div class="section-title"><h3>报关 SKU 明细</h3></div>
                   <div class="table-wrap">
                     <table class="linked-shipment-table">
-                      <thead><tr><th scope="col">SKU</th><th scope="col">品名</th><th scope="col">箱数</th><th scope="col">件/箱</th><th scope="col">总件数</th><th scope="col">报关订单号</th></tr></thead>
+                      <thead><tr><th scope="col">SKU</th><th scope="col">SKU 图片</th><th scope="col">品名</th><th scope="col">箱数</th><th scope="col">件/箱</th><th scope="col">总件数</th><th scope="col">SKU 分摊费</th><th scope="col">报关订单号</th></tr></thead>
                       <tbody></tbody>
                     </table>
                   </div>
@@ -418,10 +419,10 @@
   <div id="toast" class="toast hidden"></div>
 
   <!-- 物流系统JS（不修改）-->
-  <script src="./shipment-data.js?v=20261209b"></script>
-  <script src="./app.js?v=20261209c"></script>
+  <script src="./shipment-data.js?v=20261215c"></script>
+  <script src="./app.js?v=20261215c"></script>
   <!-- 统一适配层 -->
-  <script src="./erp.js?v=20261215b"></script>
+  <script src="./erp.js?v=20261215c"></script>
   <!-- 单品广告诊断（ad_records）独立渲染 -->
   <script>
   (function() {
