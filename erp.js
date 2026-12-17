@@ -21,6 +21,7 @@
      标题映射
      ═══════════════════════════════════════════════════════ */
   const logisticsTitles = {
+    ...{"freight":"物流费用","ml-orders":"美客多下单","warehouse":"海外仓库存","dispatch":"送仓时间表"},
     'dashboard': '全链路经营总览',
     'create': '创建货件',
     'tracking': '物流时效追踪',
@@ -148,6 +149,11 @@
     const sidebar = document.querySelector('.sidebar');
 
     state.currentView = viewId;
+    const route = new URL(location.href);
+    route.searchParams.set('view', viewId);
+    route.searchParams.delete('createdShipment');
+    route.searchParams.delete('shipment');
+    history.replaceState(null, '', route);
     $('#erp-products').hidden = $('#erp-store').hidden = true;
     if (Object.hasOwn(embeddedViews, viewId)) {
       openEmbeddedView(viewId);
@@ -240,6 +246,7 @@
       $$('.logistics-module').forEach(v => v.classList.remove('active'));
       const target = $(`#${viewId}`);
       if (target) target.classList.add('active');
+      if (logFilters) logFilters.style.display = target?.classList.contains('flow-page') ? 'none' : '';
 
       // 更新物流相关的 UI
       const backBtn = $('#back-to-list');
@@ -501,6 +508,7 @@
     if (adModule) adModule.classList.remove('active');
     $$('#ad-module > .view').forEach(v => v.classList.remove('active'));
 
+    window.navigateERP = switchView;
     window.erpOpenShipment = (id, inList = false) => {
       if (!id) return false;
       customShipments = readShipmentList(storageKey);

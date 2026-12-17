@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="./erp.css?v=preview-4195191" />
   <link rel="stylesheet" href="./preview.css" />
   <script src="./preview-data.js?v=preview-4195191"></script>
+<link rel="stylesheet" href="./logistics-flow.css?v=1217a">
 </head>
 <body>
   <aside class="erp-preview-banner"><strong>ERP 测试版</strong><span>使用示例数据，导入和修改仅保存在当前浏览器。</span></aside>
@@ -60,6 +61,10 @@
               <button class="nav-btn" data-view="tracking">
                 <span class="nav-icon" aria-hidden="true">&#9719;</span> 物流时效
               </button>
+              <button class="nav-btn" data-view="freight"><span class="nav-icon" style="color:#00866c">◉</span> 物流费用</button>
+              <button class="nav-btn" data-view="ml-orders"><span class="nav-icon" style="color:#4164cb">☷</span> 美客多下单</button>
+              <button class="nav-btn" data-view="warehouse"><span class="nav-icon" style="color:#a15bbb">◫</span> 海外仓库存</button>
+              <button class="nav-btn" data-view="dispatch"><span class="nav-icon" style="color:#c66d24">▧</span> 送仓时间表</button>
               <button class="nav-btn" data-view="costs">
                 <span class="nav-icon" aria-hidden="true">&#165;</span> 头程费用
               </button>
@@ -172,6 +177,7 @@
                     <label data-field-label="服务商">服务商 *<input name="provider" list="provider-options" placeholder="选择或输入服务商" required /></label>
                     <label data-field-label="物流渠道">物流渠道<input name="channel" list="channel-options" placeholder="选择或输入渠道" /></label>
                     <label data-field-label="物流商单号"><span id="tracking-no-label">物流商单号 *</span><input name="trackingNo" placeholder="请输入物流商单号" required /></label>
+                    <label>总 Shipment ID<input name="masterId" list="master-list" placeholder="同批多票填写相同 ID" /></label><datalist id="master-list"></datalist>
                     <label data-field-label="客户单号">客户单号<input name="customerOrderNo" placeholder="客户单号" /></label>
                     <label data-field-label="平台">平台 *<input name="platform" list="platform-options" placeholder="选择或输入平台" required /></label>
                     <label data-field-label="店铺">店铺<input name="store" list="store-options" placeholder="选择或输入店铺" /></label>
@@ -248,10 +254,14 @@
         <section id="tracking" class="view logistics-module">
           <section class="panel">
             <div class="panel-head"><h3>物流时效追踪</h3><span>点击单号可进入编辑</span></div>
-            <div class="table-wrap"><table id="tracking-table"></table></div>
+            <div class="flow-bulk"><button type="button" id="group-select">批量设置总 Shipment ID</button> <span id="group-count"></span></div><div class="table-wrap"><table id="tracking-table"></table></div>
           </section>
         </section>
 
+        <section class="view logistics-module flow-page" id="freight"></section>
+        <section class="view logistics-module flow-page" id="ml-orders"></section>
+        <section class="view logistics-module flow-page" id="warehouse"></section>
+        <section class="view logistics-module flow-page" id="dispatch"></section>
         <section id="costs" class="view logistics-module">
           <div class="kpi-grid compact" id="cost-kpis"></div>
           <section class="panel">
@@ -429,10 +439,11 @@
   <div id="toast" class="toast hidden"></div>
 
   <!-- 物流系统JS（不修改）-->
-  <script src="./shipment-data.js?v=preview-4195191"></script>
-  <script src="./app.js?v=preview-4195191"></script>
+  <script src="./shipment-data.js?v=1217a"></script>
+  <script src="./app.js?v=1217a"></script>
   <!-- 统一适配层 -->
-  <script src="./erp.js?v=preview-4195191"></script>
+  <script src="./logistics-flow.js?v=1217a"></script>
+  <script src="./erp.js?v=1217a"></script>
   <!-- 单品广告诊断（ad_records）独立渲染 -->
   <script>
   (function() {

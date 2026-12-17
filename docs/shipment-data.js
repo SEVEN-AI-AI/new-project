@@ -137,14 +137,15 @@ function readShipmentList(key) {
 
 function mergeShipmentRecords(custom, edited, deleted) {
   const deletedIds = new Set(deleted);
-  const editedById = new Map(edited.map((row) => [row.id, row]));
+  const baseIds = new Set(baseShipments.map(row => row.id));
+  const editedById = new Map([...custom.filter(row => baseIds.has(row.id)), ...edited].map((row) => [row.id, row]));
   const originals = baseShipments.filter((row) => !deletedIds.has(row.id))
     .map((row) => editedById.get(row.id) || row);
-  return [...originals, ...custom];
+  return [...originals, ...custom.filter(row => !baseIds.has(row.id))];
 }
 
 function writeShipmentRecord(record) {
-  const key = record.id.startsWith("base-") ? editedBaseKey : storageKey;
+  const key = baseShipments.some(row => row.id === record.id) ? editedBaseKey : storageKey;
   const latest = readShipmentList(key);
   const index = latest.findIndex((row) => row.id === record.id);
   if (index < 0) latest.unshift(record);

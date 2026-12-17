@@ -61,6 +61,7 @@ function searchContext() {
   if (!search) return { search, shipmentMatches: [], costMatches: [], shipmentIds: new Set(), costNos: new Set() };
   const allShipments = shipments();
   const directShipment = allShipments.filter((row) => keyOf(shipmentDisplayNo(row)).includes(search)
+    || keyOf(row.masterId).includes(search)
     || keyOf(row.customerOrderNo).includes(search)
     || row.declarationItems?.some((item) => keyOf(item.sku).includes(search) || keyOf(item.orderNo).includes(search)));
   const directCost = costRows.filter((row) => keyOf(row.no).includes(search));
@@ -268,6 +269,7 @@ function remarkCell(row) {
 }
 
 const shipmentHeaders = [
+  { label: "总 Shipment ID", render: r => window.flow?.master(r) || escapeHtml(r.masterId || "—") },
   { label: "状态", render: (r) => statusPill(r.status) },
   { label: "单号", render: (r) => `<button class="link-btn" type="button" data-edit-id="${r.id}">${escapeHtml(shipmentDisplayNo(r))}</button>` },
   { label: "平台/店铺", render: platformStoreCell },
@@ -346,11 +348,12 @@ function renderAll() {
 
   const priority = [...rows].sort((a, b) => ((b.status === "delayed" ? 3 : b.status === "risk" ? 2 : 0) * 1000 + (b.costTotal || 0) / 100) - ((a.status === "delayed" ? 3 : a.status === "risk" ? 2 : 0) * 1000 + (a.costTotal || 0) / 100)).slice(0, 8);
   renderTable("#priority-table", shipmentHeaders, priority);
-  renderTable("#tracking-table", shipmentHeaders.concat([
+  renderTable("#tracking-table", [{label:"选择",render:r=>'<input type="checkbox" class="flow-check" aria-label="选择货件" value="'+escapeHtml(r.id)+'">'}, ...shipmentHeaders].concat([
     { label: "备注", render: remarkCell },
     { label: "操作", render: (r) => `<button class="danger-link-btn" type="button" data-delete-id="${r.id}" data-delete-no="${escapeHtml(shipmentDisplayNo(r))}">删除</button>` },
   ]), rows);
   bindDeleteButtons();
+  window.flow?.render();
 
   renderSkuCosts(allocations);
   bindEditButtons();
@@ -430,6 +433,7 @@ function formValues() {
     ...(existing?.declarationItems ? { declarationItems: existing.declarationItems } : {}),
     id: data.recordId || `custom-${Date.now()}`,
     orderDate: data.orderDate,
+    masterId: data.masterId.trim(),
     customerOrderNo: data.customerOrderNo.trim(),
     platform: data.platform.trim(),
     store: data.store.trim(),
@@ -475,6 +479,7 @@ function renderFormCalc() {
 
 function fillForm(row) {
   const form = $("#shipment-form");
+  form.elements.masterId.value = "";
   form.elements.billedVolume.value = "";
   form.elements.quotedCbmRate.value = "";
   Object.entries(row).forEach(([key, value]) => {
@@ -674,6 +679,7 @@ function bindDeleteButtons() {
     button.addEventListener("click", () => {
       const no = button.dataset.deleteNo || "该记录";
       if (!window.confirm(`确认删除 ${no} 吗？`)) return;
+      if (window.flow?.locked(button.dataset.deleteId)) return alert("该货件已下推或已付款，不能删除。");
       deleteRecord(button.dataset.deleteId);
       resetEditMode();
       initFilters();
@@ -684,12 +690,12 @@ function bindDeleteButtons() {
 
 function saveRecord(record) {
   const latest = writeShipmentRecord(record);
-  if (record.id.startsWith("base-")) editedBaseShipments = latest;
+  if (baseShipments.some(row => row.id === record.id)) editedBaseShipments = latest;
   else customShipments = latest;
 }
 
 function deleteRecord(id) {
-  if (id.startsWith("base-")) {
+  if (baseShipments.some(row => row.id === id)) {
     deletedBaseShipments = [...new Set([...readShipmentList(deletedBaseKey), id])];
     editedBaseShipments = readShipmentList(editedBaseKey).filter((row) => row.id !== id);
     localStorage.setItem(deletedBaseKey, JSON.stringify(deletedBaseShipments));
@@ -702,6 +708,7 @@ function deleteRecord(id) {
 }
 
 function switchView(view) {
+  if (window.navigateERP) return window.navigateERP(view);
   document.querySelectorAll(".nav-btn").forEach((item) => item.classList.toggle("active", item.dataset.view === view));
   document.querySelectorAll(".view").forEach((item) => item.classList.toggle("active", item.id === view));
   $("#back-to-list").hidden = view !== "create";
@@ -750,7 +757,9 @@ $("#shipment-form").addEventListener("click", (event) => {
 $("#cancel-edit").addEventListener("click", resetEditMode);
 $("#shipment-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  saveRecord(formValues());
+  const next = formValues();
+  if (window.flow && !window.flow.validate(next)) return;
+  saveRecord(next);
   resetEditMode();
   initFilters();
   renderAll();
