@@ -508,6 +508,7 @@
     if (adModule) adModule.classList.remove('active');
     $$('#ad-module > .view').forEach(v => v.classList.remove('active'));
 
+    window.prepareCatalog = () => loadEmbeddedPage('products', $('#erp-products'));
     window.navigateERP = switchView;
     window.erpOpenShipment = (id, inList = false) => {
       if (!id) return false;

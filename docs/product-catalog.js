@@ -33,7 +33,7 @@
     'sku', 'skuCode', 'name', 'englishName', 'material', 'hsCode', 'description', 'materialEn',
     'purposeZh', 'purposeEn', 'brand', 'model', ...goodsFlags.map(([key]) => key),
   ];
-  const numberFields = [
+  const numberFields = ['purchaseCost', 'freightCost',
     'unitsPerCarton', 'lengthCm', 'widthCm', 'heightCm', 'declaredUnitPrice', 'cartonGrossWeight', 'unitWeight',
   ];
   let products = [];
@@ -122,6 +122,15 @@
     open.onerror = () => reject(open.error);
     open.onblocked = () => setMessage('product-status', '请关闭其他仍打开旧版产品页的标签，再刷新此页。');
   });
+
+  window.readPricingCatalog = async () => {
+    const db = await catalogDatabase;
+    return new Promise((resolve,reject) => {
+      const req = db.transaction('products').objectStore('products').getAll();
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  };
 
   function setMessage(id, message = '') {
     const element = byId(id);
@@ -463,6 +472,9 @@
       productCell(row, [product.skuCode || product.sku]);
       productCell(row, [product.name, product.englishName, product.description]);
       row.insertCell().textContent = categories.find(category => category.id === product.categoryId)?.name || '未分类';
+      const amount = n => n == null ? '—' : '¥' + Number(n.toFixed(4)).toFixed(Math.max(2, String(Number(n.toFixed(4))).split('.')[1]?.length || 0));
+      const combined = product.purchaseCost == null || product.freightCost == null ? null : product.purchaseCost + product.freightCost;
+      productCell(row, ['合计 ' + amount(combined), '采购 ' + amount(product.purchaseCost), '头程 ' + amount(product.freightCost)]);
       productCell(row, [product.material, product.materialEn]);
       productCell(row, [product.purposeZh, product.purposeEn]);
       productCell(row, [product.brand, product.model]);
@@ -504,6 +516,11 @@
     renderSelection(visible);
   }
 
+  function showUnitCost() {
+    const total = productForm.elements.purchaseCost.valueAsNumber + productForm.elements.freightCost.valueAsNumber;
+    byId('unit-cost-total').value = Number.isFinite(total) && total >= 0 ? Number(total.toFixed(4)).toString() : '';
+  }
+  productForm.addEventListener('input', showUnitCost);
   function openProductForm(product) {
     editingSku = product?.sku ?? null;
     editingImage = product?.image ?? null;
@@ -517,6 +534,7 @@
     }
     showImagePreview(editingImage);
     setMessage('product-form-error');
+    showUnitCost();
     productDialog.showModal();
   }
 
@@ -1053,6 +1071,7 @@
     ['sku', 'SKU'], ['skuCode', 'SKU 编码'], ['name', '中文品名'], ['englishName', '英文品名'],
     ['material', '中文材质'], ['materialEn', '英文材质'], ['hsCode', '海关编码'],
     ['purposeZh', '中文用途'], ['purposeEn', '英文用途'], ['declaredUnitPrice', '单件申报单价（USD）'],
+    ['purchaseCost', '采购成本（元/件）'], ['freightCost', '头程成本（元/件）'],
     ['brand', '品牌'], ['model', '型号'], ['unitsPerCarton', '装箱数量（件/箱）'],
     ['lengthCm', '箱长（cm）'], ['widthCm', '箱宽（cm）'], ['heightCm', '箱高（cm）'],
     ['cartonGrossWeight', '单箱毛重（kg）'], ['unitWeight', '单件重量（kg）'],

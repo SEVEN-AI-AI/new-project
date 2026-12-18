@@ -72,14 +72,41 @@ function field(k,v){
 function values(form){
  const obj={};for(const [k,v] of new FormData(form))obj[k]=typeof defaults[k]==="number"?(v===""?null:Number(v)):v.trim();return obj;
 }
-function edit(existing){
- const row=existing||{...defaults,...config(),price:0,buy:0,first:0,fixed:0};
- const form=popup(shop+" · "+(existing?"编辑定价":"新增 SKU"),'<div id="pr-live"></div><datalist id="pr-catalog">'+opts(catalog.map(x=>x.sku))+'</datalist>'+[["定价与成本",["price","buy","first","last","fixed","cny","usd"]],["费用占售价比例",pct],["产品与数量",["sku","name","tag","upc","code","info","local","cross1","cross2"]]].map(([t,ks])=>'<b>'+t+'</b><div class="lf-fields">'+ks.map(k=>field(k,row[k])).join("")+'</div>').join("")+'<label>替换 SKU 图片<input type="file" accept="image/png,image/jpeg,image/webp" id="pr-picture"></label>',"保存定价",async f=>{
+async function pickProduct(){
+ dialog.innerHTML='<div class="lf-head"><h3>选择 SKU · '+h(shop)+'</h3>'+btn("关闭 ×","close","","link")+'</div><input id="pr-find" placeholder="搜索 SKU、编码或品名" aria-label="搜索产品"><div id="pr-list">正在读取产品表…</div>';
+ if(!dialog.open)dialog.showModal();
+ const target=dialog.querySelector("#pr-list"),input=dialog.querySelector("#pr-find");
+ input.focus();
+ try{
+  await window.prepareCatalog();
+  catalog=await window.readPricingCatalog();
+ }catch{target.textContent="产品表读取失败，请刷新重试。";return}
+ const amount=v=>v==null?"待填写":String(+v.toFixed(4));
+ function list(){
+  const rows=catalog.filter(p=>[p.sku,p.skuCode,p.name].some(v=>keyOf(v).includes(keyOf(input.value))));
+  target.innerHTML='<div class="lf-scroll"><table><thead><tr><th>图片 / SKU</th><th>品名</th><th>采购 ¥</th><th>头程 ¥</th><th>合计 ¥</th><th>操作</th></tr></thead><tbody>'+rows.map(p=>{
+   const has=data.rows.some(r=>r.shop===shop&&r.sku===p.sku);
+   return '<tr><td><span class="lf-photo">◇</span>'+btn(p.sku,"choose",p.sku,"link")+'</td><td>'+h(p.name)+'</td><td>'+amount(p.purchaseCost)+'</td><td>'+amount(p.freightCost)+'</td><td>'+amount(p.purchaseCost==null||p.freightCost==null?null:p.purchaseCost+p.freightCost)+'</td><td>'+btn(has?"新增方案":"选择","choose",p.sku,"plain")+'</td></tr>';
+  }).join("")+'</tbody></table></div>'+(rows.length?'':'<p>没有匹配产品</p>')+btn("前往产品表","catalog","","link");
+  target.querySelectorAll(".lf-photo").forEach((el,i)=>{
+   if(rows[i].image instanceof Blob){const img=new Image();img.src=URL.createObjectURL(rows[i].image);img.onload=img.onerror=()=>URL.revokeObjectURL(img.src);el.replaceChildren(img)}
+  });
+ }
+ input.oninput=list;list();
+}
+function edit(existing,product){
+ const used=data.rows.filter(x=>x.shop===shop&&x.sku===product?.sku);
+ let name="标准",i=2;
+ while(used.some(x=>x.name===name))name="方案 "+i++;
+ const row=existing||{...defaults,...config(),name,sku:product.sku,price:0,buy:product.purchaseCost??"",first:product.freightCost??"",fixed:0};
+
+ const form=popup(shop+" · "+row.sku+" · "+(existing?"编辑定价":"新增定价"),'<div id="pr-live"></div><datalist id="pr-catalog">'+opts(catalog.map(x=>x.sku))+'</datalist>'+[["定价与成本",["price","buy","first","last","fixed","cny","usd"]],["费用占售价比例",pct],["产品与数量",["sku","name","tag","upc","code","info","local","cross1","cross2"]]].map(([t,ks])=>'<b>'+t+'</b><div class="lf-fields">'+ks.map(k=>field(k,row[k])).join("")+'</div>').join("")+'<label>替换 SKU 图片<input type="file" accept="image/png,image/jpeg,image/webp" id="pr-picture"></label>',"保存定价",async f=>{
  const v=values(f);if(!v.sku||!v.name)throw Error("请填写 SKU 和方案");
  if(data.rows.some(r=>r!==existing&&r.shop===shop&&r.sku===v.sku&&r.name===v.name))throw Error("此店铺已有同名方案，请换一个方案名称。");
  const pic=f.querySelector('#pr-picture').files[0];if(pic){v.img='price-'+uid();await shipmentImageStore(v.img,{photo:pic})}ensure();if(existing)Object.assign(existing,v,{img:v.img||(existing.sku===v.sku?existing.img:"")});else{data.rows.unshift({...v,shop,id:uid()});mode="active";query=""}
  });
- const refresh=()=>form.querySelector("#pr-live").innerHTML=metrics(values(form));form.oninput=refresh;refresh();
+ form.elements.sku.readOnly=true;
+ const refresh=()=>form.querySelector("#pr-live").innerHTML=["price","buy","first"].some(k=>!form.elements[k].validity.valid)?"请填写售价、采购成本和头程成本后测算利润。":metrics(values(form));form.oninput=refresh;refresh();
 }
 async function parse(file){
  if(!window.XLSX)await new Promise((resolve,reject)=>{const s=document.createElement("script");s.src="./vendor/xlsx-0.20.3.full.min.js";s.onload=resolve;s.onerror=()=>reject(Error("Excel 组件未加载"));document.head.append(s)});
@@ -124,7 +151,10 @@ function handle(e){
  const b=e.target.closest("[data-pr]");if(!b)return;
  const {pr,id}=b.dataset,r=data.rows.find(x=>x.id===id);
  if(pr==="close")dialog.close();
- if(pr==="new"||pr==="edit")edit(r);
+ if(pr==="new")pickProduct();
+ if(pr==="choose")edit(null,catalog.find(p=>p.sku===id));
+ if(pr==="catalog"){dialog.close();window.navigateERP("products")}
+ if(pr==="edit")edit(r);
  if(pr==="mode"){mode=id;render()}
  if(pr==="toggle"){
  const group=data.rows.filter(x=>x.shop===shop&&x.sku===r.sku&&!!x.paused===!!r.paused);

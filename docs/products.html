@@ -11,7 +11,7 @@
   <script src="./product-workbook-images.js?v=preview-e62313b" defer></script>
   <script src="./carrier-declarations.js?v=preview-e62313b" defer></script>
   <script src="./preview-carrier-profiles.js?v=preview-e62313b" defer></script>
-  <script src="./product-catalog.js?v=preview-e62313b" defer></script>
+  <script src="./product-catalog.js?v=cost-v1" defer></script>
   <link rel="stylesheet" href="./preview.css" />
 </head>
 <body>
@@ -53,6 +53,7 @@
                 <th scope="col">SKU 编码</th>
                 <th scope="col">品名及描述</th>
                 <th scope="col">分类</th>
+                <th scope="col">单件成本（RMB）</th>
                 <th scope="col">材质</th>
                 <th scope="col">用途</th>
                 <th scope="col">品牌及型号</th>
@@ -117,6 +118,9 @@
           <label>海关编码<input name="hsCode" inputmode="numeric" pattern="[0-9]+" maxlength="20" title="请输入数字，前导零会保留" required /></label>
           <label>中文用途<input name="purposeZh" maxlength="180" /></label>
           <label>英文用途<input name="purposeEn" maxlength="180" /></label>
+          <label>采购成本（元/件）<input name="purchaseCost" type="number" min="0" step="any" placeholder="人民币" /></label>
+          <label>头程成本（元/件）<input name="freightCost" type="number" min="0" step="any" placeholder="人民币" /></label>
+          <label>单件成本合计（元）<input id="unit-cost-total" readonly placeholder="待补齐成本" /></label>
           <label>单件申报单价（USD）<input name="declaredUnitPrice" type="number" min="0.01" max="9999999" step="0.01" /></label>
           <label>品牌<input name="brand" maxlength="100" placeholder="无品牌可填「无」" /></label>
           <label>型号<input name="model" maxlength="100" placeholder="无型号可填「无」" /></label>
