@@ -20,7 +20,7 @@
   /* ═══════════════════════════════════════════════════════
      标题映射
      ═══════════════════════════════════════════════════════ */
-  const logisticsTitles = {
+  const logisticsTitles = { profit: '利润表',
     ...{"freight":"物流费用","ml-orders":"美客多下单","warehouse":"海外仓库存","dispatch":"送仓时间表"},
     'dashboard': '全链路经营总览',
     'create': '创建货件',
@@ -37,7 +37,7 @@
     'ad-manage': '数据导入',
   };
 
-  const logisticsEyebrows = {
+  const logisticsEyebrows = { profit: '经营',
     'dashboard': '平均头程费.xlsx',
     'create': '新建记录',
     'tracking': '物流时效',
@@ -246,9 +246,9 @@
       $$('.logistics-module').forEach(v => v.classList.remove('active'));
       const target = $(`#${viewId}`);
       if (target) target.classList.add('active');
-      if (logFilters) logFilters.style.display = target?.classList.contains('flow-page') ? 'none' : '';
+      if (logFilters) logFilters.style.display = (viewId === 'profit' || target?.classList.contains('flow-page')) ? 'none' : '';
 
-      // 更新物流相关的 UI
+      if (viewId === 'profit') window.showProfit(); // 更新物流相关的 UI
       const backBtn = $('#back-to-list');
       if (backBtn) backBtn.hidden = viewId !== 'create';
 
