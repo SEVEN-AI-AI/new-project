@@ -72,6 +72,29 @@ function field(k,v){
 function values(form){
  const obj={};for(const [k,v] of new FormData(form))obj[k]=typeof defaults[k]==="number"?(v===""?null:Number(v)):v.trim();return obj;
 }
+function batchPricing(products){
+ const rows=products.map(p=>{
+  const used=data.rows.filter(r=>r.shop===shop&&r.sku===p.sku);
+  let name="标准",i=2;
+  while(used.some(r=>r.name===name))name="方案 "+i++;
+  return {...defaults,...config(),id:uid(),shop,sku:p.sku,name,price:"",buy:p.purchaseCost??"",first:p.freightCost??"",fixed:0};
+ });
+ const fields=["price","buy","first","last","fixed","ads"];
+ const form=popup(shop+" · 批量定价（"+rows.length+" 款）",
+ '<small>按店铺税率及汇率测算。已有方案保留，新方案单独保存。其余参数可在保存后逐款编辑。</small><div class="lf-scroll pr-batch"><table><thead><tr><th>SKU</th>'+fields.map(k=>'<th>'+labels[k]+'</th>').join("")+'<th>毛利润 MXN</th><th>利润率</th></tr></thead><tbody>'+
+ rows.map((r,i)=>'<tr><td>'+h(r.sku)+'<small>'+h(r.name)+'</small></td>'+fields.map(k=>'<td><input aria-label="'+h(r.sku+' '+labels[k])+'" required name="'+k+i+'" type="number" step="any" min="'+(k==="price"?0.01:0)+'" '+(k==="ads"?'max="100"':'')+' value="'+h(r[k])+'"></td>').join("")+'<td></td><td></td></tr>').join("")+'</tbody></table></div>',"保存全部定价",()=>{
+  ensure();data.rows.unshift(...rows);mode="active";query="";
+ });
+ const refresh=()=>form.querySelectorAll("tbody tr").forEach((tr,i)=>{
+  const inputs=[...tr.querySelectorAll("input")];
+  inputs.forEach((el,j)=>rows[i][fields[j]]=el.valueAsNumber);
+  const c=calc(rows[i]),valid=inputs.every(x=>x.validity.valid);
+  tr.cells[7].textContent=valid?fmt(c.gain,3):"待补齐";
+  tr.cells[8].textContent=valid?percent(c.margin):"—";
+ });
+ form.oninput=refresh;refresh();
+}
+
 async function pickProduct(){
  dialog.innerHTML='<div class="lf-head"><h3>选择 SKU · '+h(shop)+'</h3>'+btn("关闭 ×","close","","link")+'</div><input id="pr-find" placeholder="搜索 SKU、编码或品名" aria-label="搜索产品"><div id="pr-list">正在读取产品表…</div>';
  if(!dialog.open)dialog.showModal();
@@ -81,13 +104,37 @@ async function pickProduct(){
   await window.prepareCatalog();
   catalog=await window.readPricingCatalog();
  }catch{target.textContent="产品表读取失败，请刷新重试。";return}
+ const chosen=new Set();
  const amount=v=>v==null?"待填写":String(+v.toFixed(4));
  function list(){
   const rows=catalog.filter(p=>[p.sku,p.skuCode,p.name].some(v=>keyOf(v).includes(keyOf(input.value))));
-  target.innerHTML='<div class="lf-scroll"><table><thead><tr><th>图片 / SKU</th><th>品名</th><th>采购 ¥</th><th>头程 ¥</th><th>合计 ¥</th><th>操作</th></tr></thead><tbody>'+rows.map(p=>{
+  target.innerHTML='<div class="lf-scroll"><table><thead><tr><th><input type="checkbox" id="pr-all" aria-label="全选当前结果"></th><th>图片 / SKU</th><th>品名</th><th>采购 ¥</th><th>头程 ¥</th><th>合计 ¥</th><th>操作</th></tr></thead><tbody>'+rows.map(p=>{
    const has=data.rows.some(r=>r.shop===shop&&r.sku===p.sku);
-   return '<tr><td><span class="lf-photo">◇</span>'+btn(p.sku,"choose",p.sku,"link")+'</td><td>'+h(p.name)+'</td><td>'+amount(p.purchaseCost)+'</td><td>'+amount(p.freightCost)+'</td><td>'+amount(p.purchaseCost==null||p.freightCost==null?null:p.purchaseCost+p.freightCost)+'</td><td>'+btn(has?"新增方案":"选择","choose",p.sku,"plain")+'</td></tr>';
+   return '<tr><td><input type="checkbox" data-pick="'+h(p.sku)+'" aria-label="勾选 '+h(p.sku)+'" '+(chosen.has(p.sku)?'checked':'')+'></td><td><span class="lf-photo">◇</span>'+btn(p.sku,"choose",p.sku,"link")+'</td><td>'+h(p.name)+'</td><td>'+amount(p.purchaseCost)+'</td><td>'+amount(p.freightCost)+'</td><td>'+amount(p.purchaseCost==null||p.freightCost==null?null:p.purchaseCost+p.freightCost)+'</td><td>'+btn(has?"新增方案":"选择","choose",p.sku,"plain")+'</td></tr>';
   }).join("")+'</tbody></table></div>'+(rows.length?'':'<p>没有匹配产品</p>')+btn("前往产品表","catalog","","link");
+  target.insertAdjacentHTML("beforeend",'<div id="pr-selection"><span></span><button type="button" id="pr-next" class="lf-main">下一步 · 定价</button></div>');
+  const all=target.querySelector("#pr-all"),next=target.querySelector("#pr-next");
+  function sync(){
+   const n=rows.filter(p=>chosen.has(p.sku)).length;
+   all.checked=!!rows.length&&n===rows.length;all.indeterminate=n>0&&n<rows.length;
+   next.disabled=!chosen.size;
+   target.querySelector("#pr-selection span").textContent="已选 "+chosen.size+" 款 · 当前结果 "+rows.length+" 款";
+   target.querySelectorAll('[data-pr="choose"]').forEach(b=>b.disabled=chosen.size>0);
+  }
+  target.onchange=e=>{
+   const check=e.target;
+   if(check!==all&&!check.hasAttribute('data-pick'))return;
+   for(const box of check===all?target.querySelectorAll('[data-pick]'):[check]){
+    box.checked=check.checked;
+    if(box.checked)chosen.add(box.dataset.pick);else chosen.delete(box.dataset.pick);
+   }
+   sync();
+  };
+  next.onclick=()=>{
+   const items=catalog.filter(p=>chosen.has(p.sku));
+   if(items.length===1)edit(null,items[0]);else if(items.length)batchPricing(items);
+  };
+  sync();
   target.querySelectorAll(".lf-photo").forEach((el,i)=>{
    if(rows[i].image instanceof Blob){const img=new Image();img.src=URL.createObjectURL(rows[i].image);img.onload=img.onerror=()=>URL.revokeObjectURL(img.src);el.replaceChildren(img)}
   });

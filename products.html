@@ -10,7 +10,8 @@
   <script src="./vendor/fflate-0.8.3.umd.js" defer></script>
   <script src="./product-workbook-images.js?v=20261215e" defer></script>
   <script src="./carrier-declarations.js?v=20261215b" defer></script>
-  <script src="./product-catalog.js?v=cost-v1" defer></script>
+  <script src="./product-catalog.js?v=layout1" defer></script>
+  <link rel="stylesheet" href="./ui.css?v=layout1">
 </head>
 <body>
   <main class="main product-page">
@@ -103,48 +104,48 @@
 
     <dialog id="product-dialog" class="product-dialog" aria-labelledby="product-dialog-title">
       <form id="product-form">
-        <h3 id="product-dialog-title">新增产品</h3>
-        <div class="product-fields product-entry-grid">
-          <label>SKU<input name="sku" maxlength="80" required autofocus /></label>
-          <label>SKU 编码<input name="skuCode" maxlength="80" placeholder="留空时沿用 SKU" /></label>
-          <label>中文品名<input name="name" maxlength="120" required /></label>
-          <label>产品分类<select name="categoryId"></select></label>
-          <label>英文品名<input name="englishName" maxlength="120" /></label>
-          <label>中文材质<input name="material" maxlength="120" required /></label>
-          <label>英文材质<input name="materialEn" maxlength="120" /></label>
-          <label>海关编码<input name="hsCode" inputmode="numeric" pattern="[0-9]+" maxlength="20" title="请输入数字，前导零会保留" required /></label>
-          <label>中文用途<input name="purposeZh" maxlength="180" /></label>
-          <label>英文用途<input name="purposeEn" maxlength="180" /></label>
-          <label>采购成本（元/件）<input name="purchaseCost" type="number" min="0" step="any" placeholder="人民币" /></label>
-          <label>头程成本（元/件）<input name="freightCost" type="number" min="0" step="any" placeholder="人民币" /></label>
-          <label>单件成本合计（元）<input id="unit-cost-total" readonly placeholder="待补齐成本" /></label>
-          <label>单件申报单价（USD）<input name="declaredUnitPrice" type="number" min="0.01" max="9999999" step="0.01" /></label>
-          <label>品牌<input name="brand" maxlength="100" placeholder="无品牌可填「无」" /></label>
-          <label>型号<input name="model" maxlength="100" placeholder="无型号可填「无」" /></label>
-          <label>装箱数量（件/箱）<input name="unitsPerCarton" type="number" min="1" max="9999999" step="1" required /></label>
-          <label>箱长（cm）<input name="lengthCm" type="number" min="0.01" max="100000" step="0.01" required /></label>
-          <label>箱宽（cm）<input name="widthCm" type="number" min="0.01" max="100000" step="0.01" required /></label>
-          <label>箱高（cm）<input name="heightCm" type="number" min="0.01" max="100000" step="0.01" required /></label>
-          <label>单箱毛重（kg）<input name="cartonGrossWeight" type="number" min="0.001" max="999999" step="0.001" /></label>
-          <label>单件重量（kg）<input name="unitWeight" type="number" min="0.001" max="999999" step="0.001" /></label>
-          <label>带电<select name="battery"><option>否</option><option>是</option></select></label>
-          <label>带磁<select name="magnet"><option>否</option><option>是</option></select></label>
-          <label>液体<select name="liquid"><option>否</option><option>是</option></select></label>
-          <label>粉末<select name="powder"><option>否</option><option>是</option></select></label>
-          <label>危险品<select name="dangerous"><option>否</option><option>是</option></select></label>
-          <label class="product-entry-wide">产品描述
-            <textarea name="description" rows="3" maxlength="1000"></textarea>
-          </label>
-          <div class="product-entry-wide">
-            <label>SKU 图片
-              <input name="image" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="product-image-hint" />
+        <div class="pe-top"><h3 id="product-dialog-title">新增产品</h3><button type="button" aria-label="关闭产品编辑" data-close-dialog>×</button></div>
+        <div class="pe-body">
+          <aside>
+            <label class="pe-photo">
+              <input name="image" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="product-image-hint">
+              <span id="product-image-preview" hidden><img alt="SKU 图片预览"></span>
+              <span>编辑图片</span>
             </label>
-            <small id="product-image-hint">支持 JPG、PNG、WebP，单张不超过 20 MB。</small>
-            <div id="product-image-preview" class="product-image-preview" hidden>
-              <img alt="SKU 图片预览" />
-              <button id="product-image-remove" class="ghost-btn" type="button">移除图片</button>
-            </div>
-          </div>
+            <button type="button" id="product-image-remove">移除图片</button>
+            <small id="product-image-hint">JPG / PNG / WebP · 20 MB 内</small>
+            <div class="pe-nav"><button type="button" data-pe="0">基本信息</button><button type="button" data-pe="1">采购与成本</button><button type="button" data-pe="2">物流报关清关</button><button type="button" data-pe="3">装箱信息</button><button type="button" data-pe="4">产品属性</button></div>
+          </aside>
+          <div class="pe-content"><section id="pe-0"><h4>基本信息</h4><div class="pe-grid"><label>SKU<input name="sku" maxlength="80" required autofocus /></label>
+<label>SKU 编码<input name="skuCode" maxlength="80" placeholder="留空时沿用 SKU" /></label>
+<label>产品分类<select name="categoryId"></select></label>
+<label>中文品名<input name="name" maxlength="120" required /></label>
+<label>英文品名<input name="englishName" maxlength="120" /></label>
+<label>品牌<input name="brand" maxlength="100" placeholder="无品牌可填「无」" /></label>
+<label>型号<input name="model" maxlength="100" placeholder="无型号可填「无」" /></label>
+<label class="product-entry-wide">产品描述
+            <textarea name="description" rows="3" maxlength="1000"></textarea>
+          </label></div></section>
+<section id="pe-1"><h4>采购与成本</h4><div class="pe-grid"><label>采购成本（元/件）<input name="purchaseCost" type="number" min="0" step="any" placeholder="人民币" /></label>
+<label>头程成本（元/件）<input name="freightCost" type="number" min="0" step="any" placeholder="人民币" /></label>
+<label>单件成本合计（元）<input id="unit-cost-total" readonly placeholder="待补齐成本" /></label></div></section>
+<section id="pe-2"><h4>物流报关清关</h4><div class="pe-grid"><label>中文材质<input name="material" maxlength="120" required /></label>
+<label>英文材质<input name="materialEn" maxlength="120" /></label>
+<label>中文用途<input name="purposeZh" maxlength="180" /></label>
+<label>英文用途<input name="purposeEn" maxlength="180" /></label>
+<label>海关编码<input name="hsCode" inputmode="numeric" pattern="[0-9]+" maxlength="20" title="请输入数字，前导零会保留" required /></label>
+<label>单件申报单价（USD）<input name="declaredUnitPrice" type="number" min="0.01" max="9999999" step="0.01" /></label></div></section>
+<section id="pe-3"><h4>装箱信息</h4><div class="pe-grid"><label>装箱数量（件/箱）<input name="unitsPerCarton" type="number" min="1" max="9999999" step="1" required /></label>
+<label>箱长（cm）<input name="lengthCm" type="number" min="0.01" max="100000" step="0.01" required /></label>
+<label>箱宽（cm）<input name="widthCm" type="number" min="0.01" max="100000" step="0.01" required /></label>
+<label>箱高（cm）<input name="heightCm" type="number" min="0.01" max="100000" step="0.01" required /></label>
+<label>单箱毛重（kg）<input name="cartonGrossWeight" type="number" min="0.001" max="999999" step="0.001" /></label>
+<label>单件重量（kg）<input name="unitWeight" type="number" min="0.001" max="999999" step="0.001" /></label></div></section>
+<section id="pe-4"><h4>产品属性</h4><div class="pe-grid"><label>带电<select name="battery"><option>否</option><option>是</option></select></label>
+<label>带磁<select name="magnet"><option>否</option><option>是</option></select></label>
+<label>液体<select name="liquid"><option>否</option><option>是</option></select></label>
+<label>粉末<select name="powder"><option>否</option><option>是</option></select></label>
+<label>危险品<select name="dangerous"><option>否</option><option>是</option></select></label></div></section></div>
         </div>
         <p id="product-form-error" class="product-error" role="alert" hidden></p>
         <div class="product-actions dialog-actions">

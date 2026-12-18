@@ -465,6 +465,25 @@
     renderSelection(visible);
   }
 
+  const editorBody=productForm.querySelector('.pe-content');
+  const menu=[...productForm.querySelectorAll('[data-pe]')];
+  const sections=[...editorBody.querySelectorAll('section')];
+  function markSection(index){
+    menu.forEach((el,i)=>el.classList.toggle('current',i===index));
+  }
+  menu.forEach((el,i)=>el.onclick=()=>{
+    editorBody.scrollTop+=sections[i].getBoundingClientRect().top-editorBody.getBoundingClientRect().top-12;
+    markSection(i);
+    sections[i].querySelector('input, select, textarea')?.focus({preventScroll:true});
+  });
+  editorBody.addEventListener('focusin',event=>markSection(sections.indexOf(event.target.closest('section'))));
+  editorBody.addEventListener('scroll',()=>{
+    const top=editorBody.getBoundingClientRect().top+32;
+    const index=sections.filter(el=>el.getBoundingClientRect().top<=top).length-1;
+    const focused=sections.findIndex(el=>el.contains(document.activeElement));
+    if(focused>=0 && document.activeElement.getBoundingClientRect().top>=top-32 && document.activeElement.getBoundingClientRect().bottom<=editorBody.getBoundingClientRect().bottom)markSection(focused);
+    else markSection(Math.max(0,index));
+  });
   function showUnitCost() {
     const total = productForm.elements.purchaseCost.valueAsNumber + productForm.elements.freightCost.valueAsNumber;
     byId('unit-cost-total').value = Number.isFinite(total) && total >= 0 ? Number(total.toFixed(4)).toString() : '';
@@ -485,6 +504,8 @@
     setMessage('product-form-error');
     showUnitCost();
     productDialog.showModal();
+    editorBody.scrollTop=0;
+    markSection(0);
   }
 
   function showImagePreview(image) {
