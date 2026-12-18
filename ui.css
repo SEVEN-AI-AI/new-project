@@ -1,5 +1,5 @@
 /* Shared ERP palette and controls, including dynamically loaded pages. */
-:root{--ui-brand:#ffe600;--ui-blue:#2d3277;--ui-ink:#242957;--ui-line:#e2e3ea;--ui-head:#fff8cf;--ui-danger:#bf3440;--ui-round:6px}
+:root{--ui-blue:#245fe5;--ui-ink:#193353;--ui-line:#dce5f1;--ui-head:#eff5ff;--ui-danger:#bf3440;--ui-round:6px}
 body :is(table thead th,table thead td,table th),#profit .lf-scroll thead th,#profit .lf-scroll thead th:first-child,#profit .lf-scroll thead th:last-child{
  background:var(--ui-head)!important;color:var(--ui-ink)!important;font-size:13px!important;font-weight:600!important;border-color:var(--ui-line)!important;padding:11px 10px!important;line-height:1.45!important
 }
@@ -8,7 +8,7 @@ body button{font-family:inherit;cursor:pointer}
 body button:is(.primary-btn,.ghost-btn,.lf-main,.lf-plain,.lf-ok,.browse-btn,.tab-btn,.refresh-btn,.btn,.seg-btn),body .flow-bulk button,.pr-dialog form>button.lf-main{
  font-size:13px!important;font-weight:500!important;line-height:1.4!important;min-height:35px!important;padding:8px 14px!important;border:1px solid #cddbee!important;border-radius:var(--ui-round)!important;background:white!important;color:#24446c!important;box-shadow:none!important
 }
-body button:is(.primary-btn,.lf-main,.btn-primary,.tab-btn.active,.seg-btn.active),body .pr-dialog form>button.lf-main{background:var(--ui-brand)!important;color:var(--ui-blue)!important;border-color:#f2d900!important}
+body button:is(.primary-btn,.lf-main,.btn-primary,.tab-btn.active,.seg-btn.active),body .pr-dialog form>button.lf-main{background:var(--ui-blue)!important;color:white!important;border-color:var(--ui-blue)!important}
 body button:is(.lf-link,.link-btn){color:var(--ui-blue);font-size:13px;font-weight:500}
 body button:is(.danger,.danger-link-btn,.lf-danger){color:var(--ui-danger)!important}
 body button:not(:disabled):hover{filter:brightness(.96)}
@@ -52,21 +52,3 @@ body input[type=checkbox]{accent-color:var(--ui-blue)}
 @media(min-width:1550px){.pe-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:1170px){.pe-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:860px){.pe-body{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}.pe-body aside{display:flex;align-items:center;gap:8px;padding:6px}.pe-nav{display:flex;overflow:auto;padding:0;border:0}#product-form .pe-photo{min-width:78px;height:58px}#product-image-preview img{height:25px}#product-image-hint{display:none}.pe-content{padding:0 12px 15px}.pe-grid{grid-template-columns:1fr}}
-
-/* Brand surfaces, with status colors reserved for business data. */
-:root{--blue:var(--ui-blue);--blue-2:#222761;--blue-soft:var(--ui-head);--bg:#f7f7f9;--line:var(--ui-line);--ink:var(--ui-ink)}
-body .app-header{background:var(--ui-brand)!important;color:var(--ui-blue);border-color:#ead92e}
-.app-header .header-time,.app-header .header-times{color:var(--ui-blue)!important}
-.app-header .search-box{background:white;color:#52587d;box-shadow:0 1px 4px #5440001c}
-.app-header .avatar{background:var(--ui-blue)!important;color:white!important;box-shadow:none!important}
-.shell .sidebar{background:white}
-.shell .sidebar .brand-mark{background:var(--ui-brand);color:var(--ui-blue);box-shadow:none}
-.shell .sidebar .nav-btn:hover{background:var(--ui-head);color:var(--ui-blue)}
-.shell .sidebar .nav-btn.active{color:var(--ui-blue)!important;background:#fff5a6!important;box-shadow:inset 4px 0 var(--ui-brand);font-weight:700}
-.sidebar .nav-btn.active .nav-icon{color:var(--ui-blue)!important}
-body .erp-preview-banner{background:var(--ui-blue);color:white;border:0}
-body .eyebrow,body #page-eyebrow{color:var(--ui-blue)!important}
-.pe-content h4{border-color:var(--ui-brand)}
-.pe-nav button.current{box-shadow:inset 3px 0 var(--ui-brand)}
-#pr-list tr:has(:checked) td{background:#fffbe0}
-body button:is(.primary-btn,.lf-main,.btn-primary,.tab-btn.active,.seg-btn.active):hover:not(:disabled){background:#ffda00!important;filter:none}
