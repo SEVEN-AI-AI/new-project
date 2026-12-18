@@ -10,7 +10,7 @@ const pct=["refund","commission","rfc","tax","storage","ads","discount"];
 const fmt=(n,d=2)=>Number.isFinite(n)?n.toFixed(d):"—",percent=n=>n==null?"—":fmt(n*100)+"%";
 const uid=()=>crypto.randomUUID?.()||Date.now()+"-"+Math.random();
 let data,shop,mode="active",query="",catalog=[],rev,urls=[];
-const stores=()=>[...new Set([...data.stores.map(s=>s.id),...shipments().map(s=>s.store),...JSON.parse(localStorage.getItem(storageKey+".fulfillment.v1")||'{"lines":[]}').lines.map(x=>x.store),...JSON.parse(localStorage.getItem("new-project.preview.store-and-ads.v1")||"{}").orders?.map(x=>x.store)||[]].filter(v=>v&&v!=="/"))];
+const stores=()=>[...new Set([...data.stores.map(s=>s.id),...shipments().map(s=>s.store),...JSON.parse(localStorage.getItem(storageKey+".fulfillment.v1")||'{"lines":[]}').lines.map(x=>x.store),...JSON.parse(localStorage.getItem("new-project.preview.reset1.store-and-ads.v1")||"{}").orders?.map(x=>x.store)||[]].filter(v=>v&&v!=="/"))];
 function read(){
  rev=localStorage.getItem(key);
  data=rev?JSON.parse(rev):{stores:[],rows:[]};

@@ -2,7 +2,7 @@
 window.previewData = (() => {
   'use strict';
 
-  const key = 'new-project.preview.store-and-ads.v1';
+  const key = 'new-project.preview.reset1.store-and-ads.v1';
   const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Mexico_City' }).format(new Date());
   const day = 86400000;
   const iso = time => new Date(time).toISOString().slice(0, 10);
@@ -26,23 +26,7 @@ window.previewData = (() => {
   }
 
   function seed() {
-    const ads = [];
-    for (let offset = 59; offset >= 0; offset--) {
-      const date = shift(today, -offset);
-      ['TEST-A', 'TEST-B'].forEach((sku, index) => {
-        const clicks = 21 + (offset * 7 + index * 3) % 35;
-        const orders = 2 + (offset + index) % 6;
-        ads.push({
-          id: ads.length + 1, date, year_month: date.slice(0, 7), sku,
-          store: index ? '测试店铺 B' : '测试店铺 A',
-          product_name: index ? '布艺收纳袋' : '桌面收纳盒',
-          impressions: 900 + clicks * 13, clicks, cpc_usd: 0.25, budget_usd: 20,
-          ad_sales: orders, organic_sales: 5 + (offset + index) % 8,
-          spend: clicks * 0.25, revenue: orders * 19, unit_profit: 6,
-        });
-      });
-    }
-    return { ads, orders: demoOrders(ads), history: [], extraSkus: [], extraMonths: [] };
+    return { ads: [], orders: [], history: [], extraSkus: [], extraMonths: [] };
   }
 
   function read() {

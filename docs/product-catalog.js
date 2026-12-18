@@ -1,10 +1,10 @@
 (function () {
   'use strict';
 
-  const legacyCatalogKey = 'new-project.preview.product-catalog-v1';
-  const carrierDefaultsKey = 'new-project.preview.original-carrier-defaults-v1';
-  const addressBookKey = 'new-project.preview.declaration-address-book-v1';
-  const lastAddressKey = 'new-project.preview.declaration-last-address-v1';
+  const legacyCatalogKey = 'new-project.preview.reset1.product-catalog-v1';
+  const carrierDefaultsKey = 'new-project.preview.reset1.original-carrier-defaults-v1';
+  const addressBookKey = 'new-project.preview.reset1.declaration-address-book-v1';
+  const lastAddressKey = 'new-project.preview.reset1.declaration-last-address-v1';
   const carrierDeclarations = window.carrierDeclarations;
   const byId = (id) => document.getElementById(id);
   const search = byId('product-search');
@@ -52,58 +52,7 @@
     open.onupgradeneeded = (event) => {
       if (event.oldVersion === 0) {
         const records = open.result.createObjectStore('products', { keyPath: 'sku' });
-        const legacy = JSON.parse(localStorage.getItem(legacyCatalogKey) || JSON.stringify([
-  {
-    "sku": "TEST-A",
-    "name": "桌面收纳盒（示例）",
-    "englishName": "Storage box (sample)",
-    "material": "ABS",
-    "hsCode": "0000000001",
-    "unitsPerCarton": 24,
-    "lengthCm": 50,
-    "widthCm": 40,
-    "heightCm": 30,
-    "description": "仅供测试。可编辑描述、上传图片并生成报关单。",
-    "materialEn": "Sample material",
-    "purposeZh": "示例收纳",
-    "purposeEn": "Sample storage",
-    "brand": "无",
-    "model": "TEST-MODEL",
-    "declaredUnitPrice": 12.59,
-    "cartonGrossWeight": 15.25,
-    "unitWeight": 0.5,
-    "battery": "否",
-    "magnet": "否",
-    "liquid": "否",
-    "powder": "否",
-    "dangerous": "否"
-  },
-  {
-    "sku": "TEST-B",
-    "name": "布艺收纳袋（示例）",
-    "englishName": "Storage bag (sample)",
-    "material": "聚酯纤维",
-    "hsCode": "0000000002",
-    "unitsPerCarton": 12,
-    "lengthCm": 40,
-    "widthCm": 35,
-    "heightCm": 25,
-    "description": "仅供测试。可与另一个 SKU 一起生成报关单。",
-    "materialEn": "Sample material",
-    "purposeZh": "示例收纳",
-    "purposeEn": "Sample storage",
-    "brand": "无",
-    "model": "TEST-MODEL",
-    "declaredUnitPrice": 12.59,
-    "cartonGrossWeight": 15.25,
-    "unitWeight": 0.5,
-    "battery": "否",
-    "magnet": "否",
-    "liquid": "否",
-    "powder": "否",
-    "dangerous": "否"
-  }
-]));
+        const legacy = JSON.parse(localStorage.getItem(legacyCatalogKey) || '[]');
         for (const product of legacy) {
           records.add({ ...product, description: product.description ?? '', image: null });
         }
