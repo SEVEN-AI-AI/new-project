@@ -61,7 +61,9 @@ function searchContext() {
   if (!search) return { search, shipmentMatches: [], costMatches: [], shipmentIds: new Set(), costNos: new Set() };
   const allShipments = shipments();
   const directShipment = allShipments.filter((row) => keyOf(shipmentDisplayNo(row)).includes(search)
-    || row.declarationItems?.some((item) => keyOf(item.sku).includes(search)));
+    || keyOf(row.masterId).includes(search)
+    || keyOf(row.customerOrderNo).includes(search)
+    || row.declarationItems?.some((item) => keyOf(item.sku).includes(search) || keyOf(item.orderNo).includes(search)));
   const directCost = costRows.filter((row) => keyOf(row.no).includes(search));
   const isRelated = (shipment, cost) => {
     const exactNo = keyOf(shipment.trackingNo) === keyOf(cost.no);
@@ -135,7 +137,7 @@ function costRecordsFromShipments(rows) {
     const avgCost = totalCost != null && quantity ? totalCost / quantity : null;
     return {
       status: shipment.overseasArrivalDate ? "完成" : shipment.status === "delayed" ? "延误" : "在途",
-      no: shipment.trackingNo,
+      no: shipmentDisplayNo(shipment),
       platform: shipment.platform,
       provider: shipment.provider,
       channel: shipment.channel || shipment.cost?.channel || "-",
@@ -143,6 +145,7 @@ function costRecordsFromShipments(rows) {
       qty: quantity,
       volume: shipment.volume,
       weight: shipment.weight,
+      declarationItems: shipment.declarationItems,
       totalCost,
       avgCost,
       usd: shipment.cost?.usd ?? (avgCost == null ? null : avgCost / 7),
@@ -198,7 +201,7 @@ function renderBars(target, rows, valueKey, suffix, className = "") {
   `).join("") : `<p class="muted">没有符合条件的数据</p>`;
 }
 
-function renderKpis(rows, costs) {
+function renderKpis(rows, allocations) {
   const completed = rows.filter((r) => r.overseasArrivalDate);
   $("#kpi-grid").innerHTML = [
     ["▦", "物流票数", rows.length, `完成 ${completed.length} 票，在途 ${rows.length - completed.length} 票`],
@@ -216,10 +219,14 @@ function renderKpis(rows, costs) {
     </div>
   `).join("");
 
+  const priced = allocations.filter(row => row.cents != null);
+  const quantity = sum(priced.map(row => row.item.quantity));
+  const total = sum(priced.map(row => row.cents)) / 100;
+  const inTransit = priced.filter(row => !row.shipment.overseasArrivalDate && row.shipment.shipmentStatus !== "完成");
   $("#cost-kpis").innerHTML = [
-    ["头程总费用", fmtMoney(sum(costs.map((r) => r.totalCost))), "当前筛选下的费用"],
-    ["平均单件头程费", `¥${fmtNum(avg(costs.map((r) => r.avgCost)), 2)}`, "当前筛选下的均值"],
-    ["在途费用", fmtMoney(sum(costs.filter((r) => r.status === "在途").map((r) => r.totalCost))), "状态为在途的费用"],
+    ["SKU 分摊合计", priced.length ? skuCostMoney(total) : "-", "当前筛选下的 SKU 费用"],
+    ["平均单件分摊", quantity ? skuCostMoney(total / quantity) : "-", "按已录费用的 SKU 数量加权"],
+    ["在途 SKU 分摊", inTransit.length ? skuCostMoney(sum(inTransit.map(row => row.cents)) / 100) : "-", "尚未到仓的 SKU 费用"],
   ].map(([label, value, note]) => `<div class="kpi"><span>${label}</span><strong>${value}</strong><small>${note}</small></div>`).join("");
 }
 
@@ -262,6 +269,7 @@ function remarkCell(row) {
 }
 
 const shipmentHeaders = [
+  { label: "总 Shipment ID", render: r => window.flow?.master(r) || escapeHtml(r.masterId || "—") },
   { label: "状态", render: (r) => statusPill(r.status) },
   { label: "单号", render: (r) => `<button class="link-btn" type="button" data-edit-id="${r.id}">${escapeHtml(shipmentDisplayNo(r))}</button>` },
   { label: "平台/店铺", render: platformStoreCell },
@@ -273,37 +281,82 @@ const shipmentHeaders = [
   { label: "费用", render: (r) => fmtMoney(r.costTotal) },
 ];
 
+function skuCostSelection(rows) {
+  const select = $("#cost-sku-filter");
+  const selected = select.value;
+  const skus = new Map();
+  for (const shipment of rows) {
+    for (const item of shipment.declarationItems || []) {
+      skus.set(item.sku, item.skuCode && item.skuCode !== item.sku ? `${item.sku}（${item.skuCode}）` : item.sku);
+    }
+  }
+  if (selected && !skus.has(selected)) skus.set(selected, selected);
+  select.replaceChildren(new Option("全部 SKU", ""), ...[...skus.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0], "zh-CN"))
+    .map(([sku, label]) => new Option(label, sku)));
+  select.value = selected;
+  return selected;
+}
+
+const skuCostMoney = value => value == null ? "-" : `¥${fmtNum(value, 2)}`;
+
+function skuCostRows(rows, sku) {
+  return rows.flatMap(shipment => {
+    const items = shipment.declarationItems || [];
+    const quantity = shipment.quantity > 0 ? shipment.quantity : sum(items.map(item => item.quantity));
+    const total = shipment.costTotal == null || !quantity ? null : Math.round(shipment.costTotal * 100);
+    let runningQuantity = 0;
+    return items.map(item => {
+      const previous = runningQuantity;
+      if (item.quantity > 0) runningQuantity += Number(item.quantity);
+      const cents = total == null || !(item.quantity > 0) ? null
+        : Math.round(total * runningQuantity / quantity) - Math.round(total * previous / quantity);
+      return { shipment, item, cents, unitCost: total == null || !(item.quantity > 0) ? null : shipment.costTotal / quantity };
+    }).filter(row => !sku || row.item.sku === sku);
+  }).sort((a, b) => a.item.sku.localeCompare(b.item.sku) ||
+    (b.shipment.orderDate || "").localeCompare(a.shipment.orderDate || ""));
+}
+
+function renderSkuCosts(data) {
+  const dims = item => [item.lengthCm, item.widthCm, item.heightCm];
+  const validDims = sizes => sizes.every(value => Number.isFinite(value) && value > 0);
+  const itemVolume = ({ item, shipment }) => validDims(dims(item)) && item.cartons > 0
+    ? dims(item).reduce((product, value) => product * value, item.cartons) / 1e6
+    : shipment.declarationItems.length === 1 ? shipment.volume : null;
+  renderTable("#cost-table", [
+    { label: "SKU / 型号", render: ({ item }) => `<strong>${escapeHtml(item.sku)}</strong><br><span class="muted">${escapeHtml([item.skuCode !== item.sku && item.skuCode, item.model].filter(value => value && value !== "无").join(" · ") || item.name || "-")}</span>` },
+    { label: "物流单号", render: ({ shipment }) => `<button type="button" class="link-btn" data-edit-id="${escapeHtml(shipment.id)}">${escapeHtml(shipment.trackingNo || "查看货件")}</button>` },
+    { label: "客户单号", render: ({ shipment, item }) => escapeHtml(item.orderNo || shipment.customerOrderNo || "-") },
+    { label: "归属店铺", render: ({ shipment }) => escapeHtml(shipment.store || "-") },
+    { label: "服务商 / 渠道", render: ({ shipment }) => escapeHtml([shipment.provider, shipment.channel].filter(Boolean).join(" / ") || "-") },
+    { label: "箱数", render: ({ item }) => item.cartons ?? "-" },
+    { label: "箱规（cm）", render: ({ item }) => validDims(dims(item)) ? dims(item).join(" × ") : "-" },
+    { label: "SKU 方数", render: row => fmtNum(itemVolume(row), 3) },
+    { label: "总数量", render: ({ item }) => item.quantity ?? "-" },
+    { label: "单件分摊（￥/件）", render: row => skuCostMoney(row.unitCost) },
+    { label: "SKU 分摊费用", render: row => `<span class="sku-allocation">${skuCostMoney(row.cents == null ? null : row.cents / 100)}</span>` },
+  ], data);
+}
+
 function renderAll() {
   const rows = filteredShipments();
   const costs = costRecordsFromShipments(rows);
-  renderKpis(rows, costs);
+  const allocations = skuCostRows(rows, skuCostSelection(rows));
+  renderKpis(rows, allocations);
   renderBars("#provider-bars", providerStats(rows).filter((r) => r.avgDays != null).sort((a, b) => a.avgDays - b.avgDays), "avgDays", " 天");
   renderBars("#channel-bars", channelStats(costs).slice(0, 6), "avgCost", " 元/件", "cost");
 
   const priority = [...rows].sort((a, b) => ((b.status === "delayed" ? 3 : b.status === "risk" ? 2 : 0) * 1000 + (b.costTotal || 0) / 100) - ((a.status === "delayed" ? 3 : a.status === "risk" ? 2 : 0) * 1000 + (a.costTotal || 0) / 100)).slice(0, 8);
   renderTable("#priority-table", shipmentHeaders, priority);
-  renderTable("#tracking-table", shipmentHeaders.concat([
+  renderTable("#tracking-table", [{label:"选择",render:r=>'<input type="checkbox" class="flow-check" aria-label="选择货件" value="'+escapeHtml(r.id)+'">'}, ...shipmentHeaders].concat([
     { label: "备注", render: remarkCell },
     { label: "操作", render: (r) => `<button class="danger-link-btn" type="button" data-delete-id="${r.id}" data-delete-no="${escapeHtml(shipmentDisplayNo(r))}">删除</button>` },
   ]), rows);
-  bindEditButtons();
   bindDeleteButtons();
+  window.flow?.render();
 
-  renderTable("#cost-table", [
-    { label: "状态", render: (r) => `<span class="pill ${r.status === "完成" ? "ok" : "warn"}">${r.status}</span>` },
-    { label: "单号", render: (r) => escapeHtml(r.no) },
-    { label: "平台", render: (r) => r.platform },
-    { label: "服务商", render: (r) => r.provider },
-    { label: "渠道", render: (r) => r.channel },
-    { label: "送仓件数", render: (r) => r.pieces ?? "-" },
-    { label: "总数量", render: (r) => r.qty },
-    { label: "体积(CBM)", render: (r) => r.volume ?? "-" },
-    { label: "实重(KG)", render: (r) => r.weight ?? "-" },
-    { label: "头程费用", render: (r) => fmtMoney(r.totalCost) },
-    { label: "平均头程费", render: (r) => `¥${fmtNum(r.avgCost, 2)}` },
-    { label: "美金", render: (r) => `$${fmtNum(r.usd, 2)}` },
-    { label: "费用来源", render: (r) => r.source },
-  ], costs);
+  renderSkuCosts(allocations);
+  bindEditButtons();
 
   renderTable("#provider-table", [
     { label: "服务商", render: (r) => r.name },
@@ -380,6 +433,8 @@ function formValues() {
     ...(existing?.declarationItems ? { declarationItems: existing.declarationItems } : {}),
     id: data.recordId || `custom-${Date.now()}`,
     orderDate: data.orderDate,
+    masterId: data.masterId.trim(),
+    customerOrderNo: data.customerOrderNo.trim(),
     platform: data.platform.trim(),
     store: data.store.trim(),
     provider: data.provider.trim(),
@@ -396,6 +451,8 @@ function formValues() {
     pieces: data.pieces === "" ? null : Number(data.pieces),
     quantity: data.quantity === "" ? null : Number(data.quantity),
     volume: data.volume === "" ? null : Number(data.volume),
+    billedVolume: data.billedVolume === "" ? null : Number(data.billedVolume),
+    quotedCbmRate: data.quotedCbmRate === "" ? null : Number(data.quotedCbmRate),
     weight: data.weight === "" ? null : Number(data.weight),
     fee: data.fee === "" ? null : Number(data.fee),
     remark: data.remark,
@@ -403,7 +460,8 @@ function formValues() {
 }
 
 function renderFormCalc() {
-  const calc = computedFromData(formDataObject());
+  const data = formDataObject();
+  const calc = computedFromData(data);
   const put = (id, value) => { $(id).textContent = value == null ? "--" : `${value}天`; };
   put("#calc-wait", calc.waitDays);
   put("#calc-first", calc.firstLegDays);
@@ -412,19 +470,30 @@ function renderFormCalc() {
   put("#calc-from-departure", calc.fromDepartureDays);
   put("#calc-total", calc.totalDays);
   $("#calc-diff").textContent = calc.diff == null ? "--" : `${calc.diff > 0 ? "+" : ""}${calc.diff}天`;
+  const unitFee = data.fee !== "" && Number(data.quantity) > 0
+    ? fmtNum(Number(data.fee) / Number(data.quantity), 2) : "-";
+  $("#linked-shipment-items").querySelectorAll(".sku-unit-fee").forEach((cell) => {
+    cell.textContent = unitFee;
+  });
 }
 
 function fillForm(row) {
   const form = $("#shipment-form");
+  form.elements.masterId.value = "";
+  form.elements.billedVolume.value = "";
+  form.elements.quotedCbmRate.value = "";
   Object.entries(row).forEach(([key, value]) => {
     const field = form.elements[key];
     if (field) field.value = value ?? "";
   });
   form.elements.recordId.value = row.id;
+  form.elements.customerOrderNo.value = row.customerOrderNo
+    ?? row.declarationItems?.map(item => item.orderNo).filter(Boolean).join("、") ?? "";
+  if (row.declarationItems && row.volume != null) form.elements.volume.value = fmtNum(row.volume, 2);
   form.elements.trackingNo.required = !row.declarationItems;
   const trackingLabel = $("#tracking-no-label");
   if (trackingLabel) trackingLabel.textContent = row.declarationItems ? "物流商单号（选填）" : "物流商单号 *";
-  showDeclarationItems(row.declarationItems);
+  showDeclarationItems(row.declarationItems, row.id);
   $("#save-btn").textContent = "保存修改";
   $("#cancel-edit").style.display = "inline-flex";
   renderFormCalc();
@@ -445,21 +514,44 @@ function resetEditMode() {
 }
 
 function shipmentDisplayNo(row) {
-  return row.trackingNo || (row.declarationItems ? `待补单号 · ${row.id.slice(-6).toUpperCase()}` : "-");
+  return row.trackingNo || row.customerOrderNo || (row.declarationItems ? `待补单号 · ${row.id.slice(-6).toUpperCase()}` : "-");
 }
 
-function showDeclarationItems(items = []) {
+const declarationImageUrls = [];
+
+function showDeclarationItems(items = [], shipmentId) {
   const panel = $("#linked-shipment-items");
   if (!panel) return;
   panel.hidden = !items.length;
+  for (const url of declarationImageUrls.splice(0)) URL.revokeObjectURL(url);
+  const imageCells = [];
   const rows = items.map((item) => {
     const row = document.createElement("tr");
-    for (const value of [item.sku, item.name, item.cartons, item.unitsPerCarton, item.quantity]) {
+    row.insertCell().textContent = item.sku;
+    const imageCell = row.insertCell();
+    imageCell.textContent = "-";
+    imageCells.push(imageCell);
+    for (const value of [item.name, item.cartons, item.unitsPerCarton, item.quantity]) {
       row.insertCell().textContent = value;
     }
+    row.insertCell().className = "sku-unit-fee";
+    row.insertCell().textContent = item.orderNo || "-";
     return row;
   });
   panel.querySelector("tbody").replaceChildren(...rows);
+  if (!items.length) return;
+  shipmentImageStore(shipmentId).then((images) => images ?? readCatalogImages(items.map(item => item.sku))).then((images) => {
+    imageCells.forEach((cell, index) => {
+      const sku = items[index].sku;
+      if (!cell.isConnected || !(images[sku] instanceof Blob)) return;
+      const image = document.createElement("img");
+      image.className = "product-thumbnail";
+      image.alt = `${sku} 图片`;
+      image.src = URL.createObjectURL(images[sku]);
+      declarationImageUrls.push(image.src);
+      cell.replaceChildren(image);
+    });
+  }).catch(() => {});
 }
 
 function setupInlineClearButtons() {
@@ -587,6 +679,7 @@ function bindDeleteButtons() {
     button.addEventListener("click", () => {
       const no = button.dataset.deleteNo || "该记录";
       if (!window.confirm(`确认删除 ${no} 吗？`)) return;
+      if (window.flow?.locked(button.dataset.deleteId)) return alert("该货件已下推或已付款，不能删除。");
       deleteRecord(button.dataset.deleteId);
       resetEditMode();
       initFilters();
@@ -597,12 +690,12 @@ function bindDeleteButtons() {
 
 function saveRecord(record) {
   const latest = writeShipmentRecord(record);
-  if (record.id.startsWith("base-")) editedBaseShipments = latest;
+  if (baseShipments.some(row => row.id === record.id)) editedBaseShipments = latest;
   else customShipments = latest;
 }
 
 function deleteRecord(id) {
-  if (id.startsWith("base-")) {
+  if (baseShipments.some(row => row.id === id)) {
     deletedBaseShipments = [...new Set([...readShipmentList(deletedBaseKey), id])];
     editedBaseShipments = readShipmentList(editedBaseKey).filter((row) => row.id !== id);
     localStorage.setItem(deletedBaseKey, JSON.stringify(deletedBaseShipments));
@@ -610,10 +703,12 @@ function deleteRecord(id) {
   } else {
     customShipments = readShipmentList(storageKey).filter((row) => row.id !== id);
     localStorage.setItem(storageKey, JSON.stringify(customShipments));
+    if (id.startsWith("custom-declaration-")) shipmentImageStore(id, null).catch(() => {});
   }
 }
 
 function switchView(view) {
+  if (window.navigateERP) return window.navigateERP(view);
   document.querySelectorAll(".nav-btn").forEach((item) => item.classList.toggle("active", item.dataset.view === view));
   document.querySelectorAll(".view").forEach((item) => item.classList.toggle("active", item.id === view));
   $("#back-to-list").hidden = view !== "create";
@@ -645,6 +740,7 @@ $("#platform-filter").addEventListener("change", () => {
   renderAll();
 });
 $("#global-search").addEventListener("input", renderAll);
+$("#cost-sku-filter").addEventListener("change", renderAll);
 $("#shipment-form").addEventListener("input", renderFormCalc);
 $("#shipment-form").addEventListener("reset", () => setTimeout(renderFormCalc, 0));
 $("#shipment-form").addEventListener("click", (event) => {
@@ -661,7 +757,9 @@ $("#shipment-form").addEventListener("click", (event) => {
 $("#cancel-edit").addEventListener("click", resetEditMode);
 $("#shipment-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  saveRecord(formValues());
+  const next = formValues();
+  if (window.flow && !window.flow.validate(next)) return;
+  saveRecord(next);
   resetEditMode();
   initFilters();
   renderAll();

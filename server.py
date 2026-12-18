@@ -23,16 +23,7 @@ app.config['JSON_AS_ASCII'] = False  # 支持中文JSON响应
 
 STORE_CANONICAL = "\u8de8\u58831\u5e97"
 STORE_ALIASES = (STORE_CANONICAL, "\uc69c\uc4f11\ub4e6")
-SKU_MAPPINGS_SEED = [
-    ("MV007", "MLM5030505458"),
-    ("D001", "MLM4560815120"),
-    ("D005", "MLM2631870293"),
-    ("D007", "MLM2631845007"),
-    ("MM048", "MLM2631821343"),
-    ("MM122", "MLM2631821429"),
-    ("PM002", "MLM2631936287"),
-    ("PM091", "MLM2631795439"),
-]
+
 
 
 # ── 数据库工具 ────────────────────────────────────────────
@@ -168,16 +159,6 @@ def init_db():
         SELECT DISTINCT year_month, year_month FROM ad_daily_data
     """)
 
-    for store in STORE_ALIASES:
-        for product_model, system_sku in SKU_MAPPINGS_SEED:
-            conn.execute("""
-                INSERT INTO sku_mappings (store, product_model, system_sku, updated_at)
-                VALUES (?, ?, ?, CURRENT_TIMESTAMP)
-                ON CONFLICT(store, system_sku) DO UPDATE SET
-                    product_model = excluded.product_model,
-                    updated_at = CURRENT_TIMESTAMP
-            """, (store, product_model, system_sku))
-            conn.execute("INSERT OR IGNORE INTO ad_products (product_model) VALUES (?)", (product_model,))
     conn.commit()
     conn.close()
     print(f"[DB] 数据库已初始化: {DB_PATH}")
@@ -530,6 +511,8 @@ def header_matches(header, names):
 @app.route('/<path:filename>')
 def serve_static(filename):
     """服务项目目录下的静态文件（JS/CSS/HTML等）"""
+    if filename.startswith(('.', 'venv/')) or '..' in filename.split('/') or not filename.lower().endswith(('.js','.html','.css','.xlsx','.json','.svg','.png','.ico','.txt','.webp','.jpg','.woff2')):
+        return jsonify({'error':'Not found'}), 404
     filepath = os.path.join(BASE_DIR, filename)
     if os.path.isfile(filepath):
         return send_from_directory(BASE_DIR, filename)
@@ -545,7 +528,7 @@ def index():
 @app.route('/logistics')
 def logistics_page():
     """物流系统独立入口"""
-    return send_file(os.path.join(BASE_DIR, 'index.html'))
+    return send_file(os.path.join(BASE_DIR, 'erp.html'))
 
 
 @app.route('/ads')
@@ -1376,4 +1359,4 @@ if __name__ == '__main__':
     print(f"Ads: http://localhost:{port}/ads")
     print("DB:", DB_PATH)
     print("=" * 60)
-    app.run(host='0.0.0.0', port=port, debug=True)
+    app.run(host='0.0.0.0', port=port, debug=False)

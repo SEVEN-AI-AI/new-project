@@ -4,8 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>美客多ERP系统</title>
-  <link rel="stylesheet" href="./styles.css?v=202605110001" />
-  <link rel="stylesheet" href="./erp.css?v=20261209b" />
+  <link rel="stylesheet" href="./styles.css?v=release-clean1" />
+  <link rel="stylesheet" href="./erp.css?v=release-clean1" />
+<link rel="stylesheet" href="./logistics-flow.css?v=release-clean1">
+<link rel="stylesheet" href="./profit.css?v=release-clean1">
+  <link rel="stylesheet" href="./ui.css?v=release-clean1">
 </head>
 <body>
   <div class="shell">
@@ -16,7 +19,11 @@
         <input id="global-search" type="search" placeholder="搜索物流单号、SKU、日期..." />
       </div>
       <div class="header-right">
-        <span class="header-time" id="header-time"></span>
+        <div class="header-clocks">
+          <span class="header-time" id="header-time"></span>
+          <span class="header-time" id="header-time-mexico"></span>
+          <span class="header-time" id="header-time-us"></span>
+        </div>
         <div class="avatar" id="header-avatar">E</div>
       </div>
     </header>
@@ -32,66 +39,65 @@
           </div>
         </div>
         <nav class="nav">
+          <div class="nav-group" data-group="products">
+            <p class="nav-section-title">基础数据</p>
+            <button class="nav-btn product-nav-link" type="button" data-view="products"><span class="nav-icon" aria-hidden="true">&#9638;</span> 产品表</button>
+          </div>
+          <div class="nav-group" data-group="business">
+            <p class="nav-section-title">经营</p>
+            <button class="nav-btn" type="button" data-view="profit"><span class="nav-icon" style="color:#168565">↗</span> 利润表</button>
+          </div>
+          <div class="nav-group" data-group="store">
+            <p class="nav-section-title">店铺管理</p>
+            <button class="nav-btn" type="button" data-view="store-overview"><span class="nav-icon" aria-hidden="true">&#9684;</span> 整体店铺数据</button>
+            <button class="nav-btn" type="button" data-view="store-orders"><span class="nav-icon" aria-hidden="true">&#8801;</span> 订单明细</button>
+            <button class="nav-btn" type="button" data-view="store-import"><span class="nav-icon" aria-hidden="true">&#8679;</span> 订单明细导入</button>
+          </div>
           <div class="nav-group" data-group="logistics">
-            <button class="nav-group-toggle" data-group="logistics">
-              <span class="nav-group-arrow">&#9656;</span>
-              <span class="nav-group-text">物流管理</span>
-            </button>
-            <div class="nav-group-items collapsed">
+            <p class="nav-section-title">物流管理</p>
               <button class="nav-btn active" data-view="dashboard">
-                <span class="nav-icon">&#9776;</span> 全链路总览
+                <span class="nav-icon" aria-hidden="true">&#8962;</span> 全链路总览
               </button>
               <button class="nav-btn" data-view="create">
-                <span class="nav-icon">&#9783;</span> 创建货件
+                <span class="nav-icon" aria-hidden="true">&#8853;</span> 创建货件
               </button>
               <button class="nav-btn" data-view="tracking">
-                <span class="nav-icon">&#9656;</span> 物流时效
+                <span class="nav-icon" aria-hidden="true">&#9719;</span> 物流时效
               </button>
+              <button class="nav-btn" data-view="freight"><span class="nav-icon" style="color:#00866c">◉</span> 物流费用</button>
+              <button class="nav-btn" data-view="ml-orders"><span class="nav-icon" style="color:#4164cb">☷</span> 美客多下单</button>
+              <button class="nav-btn" data-view="dispatch"><span class="nav-icon" style="color:#c66d24">▧</span> 送仓时间表</button>
               <button class="nav-btn" data-view="costs">
-                <span class="nav-icon">&#9733;</span> 头程费用
+                <span class="nav-icon" aria-hidden="true">&#165;</span> 头程费用
               </button>
               <button class="nav-btn" data-view="providers">
-                <span class="nav-icon">&#9881;</span> 服务商分析
+                <span class="nav-icon" aria-hidden="true">&#9672;</span> 服务商分析
               </button>
               <button class="nav-btn" data-view="alerts">
-                <span class="nav-icon">&#9888;</span> 延误预警
+                <span class="nav-icon" aria-hidden="true">&#9888;</span> 延误预警
               </button>
-            </div>
           </div>
-          <a class="nav-group-toggle product-nav-link" href="./products.html">产品管理</a>
-          <div class="nav-group" data-group="store">
-            <button class="nav-group-toggle" data-group="store">
-              <span class="nav-group-arrow">&#9656;</span>
-              <span class="nav-group-text">店铺管理</span>
-            </button>
-            <div class="nav-group-items collapsed">
-              <a class="nav-btn" href="./store.html" style="text-decoration:none">
-                <span class="nav-icon">&#127974;</span> 店铺管理
-              </a>
-            </div>
+          <div class="nav-group" data-group="warehouse">
+            <p class="nav-section-title">库存</p>
+              <button class="nav-btn" data-view="warehouse"><span class="nav-icon" style="color:#a15bbb">◫</span> 海外仓库存</button>
           </div>
           <div class="nav-group" data-group="ads">
-            <button class="nav-group-toggle" data-group="ads">
-              <span class="nav-group-arrow">&#9656;</span>
-              <span class="nav-group-text">广告管理</span>
-            </button>
-            <div class="nav-group-items collapsed">
+            <p class="nav-section-title">广告管理</p>
               <button class="nav-btn ad-nav-btn" data-view="ad-dashboard">
-                <span class="nav-icon">&#9776;</span> &#24215;&#38138;&#32463;&#33829;&#24635;&#35272;
+                <span class="nav-icon" aria-hidden="true">&#9641;</span> &#24215;&#38138;&#32463;&#33829;&#24635;&#35272;
               </button>
               <button class="nav-btn ad-nav-btn" data-view="ad-profit">
-                <span class="nav-icon">&#9638;</span> &#27599;&#26085;&#30408;&#21033;&#34920;
+                <span class="nav-icon" aria-hidden="true">&#9636;</span> &#27599;&#26085;&#30408;&#21033;&#34920;
               </button>
               <button class="nav-btn ad-nav-btn" data-view="ad-detail">
-                <span class="nav-icon">&#9783;</span> &#21333;&#21697;&#24191;&#21578;&#35786;&#26029;
+                <span class="nav-icon" aria-hidden="true">&#8981;</span> &#21333;&#21697;&#24191;&#21578;&#35786;&#26029;
               </button>
               <button class="nav-btn ad-nav-btn" data-view="ad-manage">
-                <span class="nav-icon">&#9881;</span> &#25968;&#25454;&#23548;&#20837;
+                <span class="nav-icon" aria-hidden="true">&#8681;</span> &#25968;&#25454;&#23548;&#20837;
               </button>
 
 
 
-            </div>
           </div>
         </nav>
         <div class="sidebar-footer">
@@ -114,6 +120,7 @@
             <div class="filters logistics-filters" id="logistics-filters">
               <select id="platform-filter" aria-label="平台筛选"></select>
               <select id="store-filter" aria-label="店铺筛选"></select>
+              <select id="cost-sku-filter" aria-label="头程费用 SKU"><option value="">全部 SKU</option></select>
               <select id="provider-filter" aria-label="服务商筛选"></select>
               <select id="status-filter" aria-label="状态筛选">
                 <option value="all">全部状态</option>
@@ -144,7 +151,10 @@
           </div>
         </header>
 
+        <section id="erp-products" class="product-page" hidden></section>
+        <section id="erp-store" class="store-module" hidden></section>
         <!-- ═══ 物流模块 ═══ -->
+        <section id="profit" class="view logistics-module"></section>
         <section id="dashboard" class="view logistics-module active">
           <div class="kpi-grid" id="kpi-grid"></div>
           <div class="split">
@@ -174,6 +184,8 @@
                     <label data-field-label="服务商">服务商 *<input name="provider" list="provider-options" placeholder="选择或输入服务商" required /></label>
                     <label data-field-label="物流渠道">物流渠道<input name="channel" list="channel-options" placeholder="选择或输入渠道" /></label>
                     <label data-field-label="物流商单号"><span id="tracking-no-label">物流商单号 *</span><input name="trackingNo" placeholder="请输入物流商单号" required /></label>
+                    <label>总 Shipment ID<input name="masterId" list="master-list" placeholder="同批多票填写相同 ID" /></label><datalist id="master-list"></datalist>
+                    <label data-field-label="客户单号">客户单号<input name="customerOrderNo" placeholder="客户单号" /></label>
                     <label data-field-label="平台">平台 *<input name="platform" list="platform-options" placeholder="选择或输入平台" required /></label>
                     <label data-field-label="店铺">店铺<input name="store" list="store-options" placeholder="选择或输入店铺" /></label>
                     <label data-field-label="平台货件号">平台货件号<input name="platformShipmentNo" placeholder="请输入平台货件号" /></label>
@@ -204,6 +216,8 @@
                     <label data-field-label="送仓件数">送仓件数<input name="pieces" type="number" min="0" step="1" /></label>
                     <label data-field-label="总数量">总数量<input name="quantity" type="number" min="0" step="1" /></label>
                     <label data-field-label="体积(CBM)">体积(CBM)<input name="volume" type="number" min="0" step="0.001" /></label>
+                    <label data-field-label="货代账单方数">货代账单方数（CBM）<input name="billedVolume" type="number" min="0" step="0.001" /></label>
+                    <label data-field-label="每方报价">每方报价（￥/CBM）<input name="quotedCbmRate" type="number" min="0" step="0.01" /></label>
                     <label data-field-label="实重(KG)">实重(KG)<input name="weight" type="number" min="0" step="0.01" /></label>
                     <label data-field-label="费用(￥)">费用(￥)<input name="fee" type="number" min="0" step="0.01" /></label>
                     <label class="wide" data-field-label="备注">备注<textarea name="remark" rows="4" placeholder="填写异常原因、延误说明或跟进记录"></textarea></label>
@@ -213,7 +227,7 @@
                   <div class="section-title"><h3>报关 SKU 明细</h3></div>
                   <div class="table-wrap">
                     <table class="linked-shipment-table">
-                      <thead><tr><th scope="col">SKU</th><th scope="col">品名</th><th scope="col">箱数</th><th scope="col">件/箱</th><th scope="col">总件数</th></tr></thead>
+                      <thead><tr><th scope="col">SKU</th><th scope="col">SKU 图片</th><th scope="col">品名</th><th scope="col">箱数</th><th scope="col">件/箱</th><th scope="col">总件数</th><th scope="col">SKU 分摊费</th><th scope="col">报关订单号</th></tr></thead>
                       <tbody></tbody>
                     </table>
                   </div>
@@ -247,15 +261,19 @@
         <section id="tracking" class="view logistics-module">
           <section class="panel">
             <div class="panel-head"><h3>物流时效追踪</h3><span>点击单号可进入编辑</span></div>
-            <div class="table-wrap"><table id="tracking-table"></table></div>
+            <div class="flow-bulk"><button type="button" id="group-select">批量设置总 Shipment ID</button> <span id="group-count"></span></div><div class="table-wrap"><table id="tracking-table"></table></div>
           </section>
         </section>
 
+        <section class="view logistics-module flow-page" id="freight"></section>
+        <section class="view logistics-module flow-page" id="ml-orders"></section>
+        <section class="view logistics-module flow-page" id="warehouse"></section>
+        <section class="view logistics-module flow-page" id="dispatch"></section>
         <section id="costs" class="view logistics-module">
           <div class="kpi-grid compact" id="cost-kpis"></div>
           <section class="panel">
-            <div class="panel-head"><h3>头程费用核算</h3><span>搜索单号会展示关联费用</span></div>
-            <div class="table-wrap"><table id="cost-table"></table></div>
+            <div class="panel-head"><h3>SKU 分摊费用</h3></div>
+            <div class="table-wrap"><table id="cost-table" aria-label="SKU 分摊费用"></table></div>
           </section>
         </section>
 
@@ -390,7 +408,7 @@
                 <h4>Excel导入</h4>
                 <p>从广告数据Excel文件导入到数据库</p>
                 <div class="import-row">
-                  <input type="text" id="import-path" placeholder="Excel文件路径" / value="D:\骞冲彴\缇庡澶?璺ㄥ\骞垮憡\2026.05缇庡澶氬箍鍛婃暟鎹?.xlsx">
+                  <input type="text" id="import-path" placeholder="Excel文件路径" />
                   <button class="browse-btn" id="btn-browse" type="button">&#128194; 浏览</button>
                 </div>
                 <input type="file" id="import-file" accept=".xlsx,.xls" style="display:none" />
@@ -428,10 +446,12 @@
   <div id="toast" class="toast hidden"></div>
 
   <!-- 物流系统JS（不修改）-->
-  <script src="./shipment-data.js?v=20261209b"></script>
-  <script src="./app.js?v=20261209b"></script>
+  <script src="./shipment-data.js?v=release-clean1"></script>
+  <script src="./app.js?v=release-clean1"></script>
   <!-- 统一适配层 -->
-  <script src="./erp.js?v=20261209b"></script>
+  <script src="./logistics-flow.js?v=release-clean1"></script>
+  <script src="./profit.js?v=release-clean1"></script>
+  <script src="./erp.js?v=release-clean1"></script>
   <!-- 单品广告诊断（ad_records）独立渲染 -->
   <script>
   (function() {

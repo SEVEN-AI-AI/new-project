@@ -20,7 +20,8 @@
   /* ═══════════════════════════════════════════════════════
      标题映射
      ═══════════════════════════════════════════════════════ */
-  const logisticsTitles = {
+  const logisticsTitles = { profit: '利润表',
+    ...{"freight":"物流费用","ml-orders":"美客多下单","warehouse":"海外仓库存","dispatch":"送仓时间表"},
     'dashboard': '全链路经营总览',
     'create': '创建货件',
     'tracking': '物流时效追踪',
@@ -36,7 +37,7 @@
     'ad-manage': '数据导入',
   };
 
-  const logisticsEyebrows = {
+  const logisticsEyebrows = { profit: '经营',
     'dashboard': '平均头程费.xlsx',
     'create': '新建记录',
     'tracking': '物流时效',
@@ -51,48 +52,94 @@
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
 
-  /* ═══════════════════════════════════════════════════════
-     一级菜单折叠
-     ═══════════════════════════════════════════════════════ */
-  function initMenuGroups() {
-    $$('button.nav-group-toggle').forEach(toggle => {
-      toggle.addEventListener('click', () => {
-        const groupName = toggle.dataset.group;
-        const items = toggle.nextElementSibling;
-        if (!items) return;
+  const embeddedViews = {
+    products: '产品表',
+    'store-overview': '整体店铺数据',
+    'store-orders': '订单明细',
+    'store-import': '订单明细导入',
+  };
 
-        const isCollapsed = items.classList.contains('collapsed');
+  const embeddedPages = new Map();
 
-        if (groupName === 'ads') {
-          switchView('ad-dashboard');
-        } else if (groupName === 'logistics') {
-          switchView('dashboard');
-        } else if (groupName === 'store') {
-          // 店铺管理：点分组标题直接进入店铺看板（无需再点子项）
-          window.location.href = './store.html';
-          return;
-        }
-
-        // 点击时：如果已展开则折叠，如果已折叠则展开并激活第一个子项
-        if (isCollapsed) {
-          // 展开当前分组
-          items.classList.remove('collapsed');
-          toggle.classList.add('active');
-
-          // 如果是广告分组且广告模块还没加载，不自动激活子项
-          // 等用户自己点子项
-        } else {
-          // 折叠当前分组
-          items.classList.add('collapsed');
-          toggle.classList.remove('active');
-        }
-      });
+  function loadScript(url) {
+    return new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = url;
+      script.onload = resolve;
+      script.onerror = () => { script.remove(); reject(new Error('模块脚本加载失败')); };
+      document.head.append(script);
     });
   }
 
-  /* ═══════════════════════════════════════════════════════
-     模块路由
-     ═══════════════════════════════════════════════════════ */
+  function loadEmbeddedPage(name, panel) {
+    if (!embeddedPages.has(name)) {
+      const loading = (async () => {
+        const url = new URL(`./${name}.html`, location.href);
+        const response = await fetch(url, { cache: 'no-cache' });
+        if (!response.ok) throw new Error('模块页面加载失败');
+        const source = new DOMParser().parseFromString(await response.text(), 'text/html');
+        const content = source.querySelector('main');
+        if (!content) throw new Error('模块页面缺少内容');
+        content.querySelector('.page-head')?.remove();
+        panel.replaceChildren(...content.children);
+        if (name === 'store') {
+          const style = document.createElement('link');
+          style.rel = 'stylesheet';
+          style.href = new URL(source.querySelector('link[href^="./store.css"]').getAttribute('href'), url);
+          document.head.append(style);
+          panel.append(source.getElementById('store-toast'));
+        }
+        for (const script of source.querySelectorAll('script[src]')) {
+          const src = new URL(script.getAttribute('src'), url);
+          if (src.pathname.endsWith('/shipment-data.js')) continue;
+          await loadScript(src);
+        }
+      })().catch(error => {
+        embeddedPages.delete(name);
+        panel.replaceChildren();
+        throw error;
+      });
+      embeddedPages.set(name, loading);
+    }
+    return embeddedPages.get(name);
+  }
+
+  function activeNav(viewId) {
+    $$('.sidebar .nav-btn[data-view]').forEach(button => {
+      const active = button.dataset.view === viewId;
+      button.classList.toggle('active', active);
+      if (active) button.setAttribute('aria-current', 'page');
+      else button.removeAttribute('aria-current');
+    });
+  }
+
+  async function openEmbeddedView(viewId) {
+    const name = viewId === 'products' ? 'products' : 'store';
+    const panel = $(`#erp-${name}`);
+    state.currentModule = name;
+    $('#ad-module').classList.remove('active');
+    $$('.logistics-module').forEach(element => element.classList.remove('active'));
+    $('#logistics-filters').style.display = $('#ad-filters').style.display = 'none';
+    $('#back-to-list').hidden = true;
+    const avatar = $('#header-avatar');
+    avatar.style.background = avatar.style.boxShadow = '';
+    avatar.textContent = 'E';
+    $('#page-eyebrow').textContent = name === 'products' ? '基础数据' : '店铺管理';
+    $('#view-title').textContent = embeddedViews[viewId];
+    activeNav(viewId);
+    panel.setAttribute('aria-busy', 'true');
+    try {
+      await loadEmbeddedPage(name, panel);
+      if (state.currentView !== viewId) return;
+      if (name === 'store') await window.erpStore.open(viewId);
+      if (state.currentView === viewId) panel.hidden = false;
+    } catch (error) {
+      if (state.currentView === viewId) showToast(error.message, 'error');
+    } finally {
+      panel.removeAttribute('aria-busy');
+    }
+  }
+
   function switchView(viewId) {
     const isAdView = viewId.startsWith('ad-');
     const adModule = $('#ad-module');
@@ -102,9 +149,16 @@
     const sidebar = document.querySelector('.sidebar');
 
     state.currentView = viewId;
-
-    // 展开对应的一级菜单分组
-    expandMenuGroup(isAdView ? 'ads' : 'logistics');
+    const route = new URL(location.href);
+    route.searchParams.set('view', viewId);
+    route.searchParams.delete('createdShipment');
+    route.searchParams.delete('shipment');
+    history.replaceState(null, '', route);
+    $('#erp-products').hidden = $('#erp-store').hidden = true;
+    if (Object.hasOwn(embeddedViews, viewId)) {
+      openEmbeddedView(viewId);
+      return;
+    }
 
     // 切换模块
     if (isAdView && state.currentModule !== 'ads') {
@@ -192,8 +246,9 @@
       $$('.logistics-module').forEach(v => v.classList.remove('active'));
       const target = $(`#${viewId}`);
       if (target) target.classList.add('active');
+      if (logFilters) logFilters.style.display = (viewId === 'profit' || target?.classList.contains('flow-page')) ? 'none' : '';
 
-      // 更新物流相关的 UI
+      if (viewId === 'profit') window.showProfit(); // 更新物流相关的 UI
       const backBtn = $('#back-to-list');
       if (backBtn) backBtn.hidden = viewId !== 'create';
 
@@ -208,34 +263,13 @@
     }
 
     // 导航按钮激活
-    $$('.nav-btn').forEach(btn => btn.classList.remove('active'));
-    const activeBtn = $(`.nav-btn[data-view="${viewId}"]`);
-    if (activeBtn) activeBtn.classList.add('active');
+    activeNav(viewId);
 
     // 更新标题
     const title = isAdView ? adTitles[viewId] : logisticsTitles[viewId];
     const eyebrow = isAdView ? 'Mercado Libre Ads' : (logisticsEyebrows[viewId] || '美客多ERP');
     $('#view-title').textContent = title || '';
     $('#page-eyebrow').textContent = eyebrow;
-  }
-
-  /**
-   * 展开指定的一级菜单分组，折叠另一个
-   */
-  function expandMenuGroup(groupName) {
-    $$('.nav-group').forEach(group => {
-      const toggle = group.querySelector('.nav-group-toggle');
-      const items = group.querySelector('.nav-group-items');
-      if (!toggle || !items) return;
-
-      if (group.dataset.group === groupName) {
-        items.classList.remove('collapsed');
-        toggle.classList.add('active');
-      } else {
-        items.classList.add('collapsed');
-        toggle.classList.remove('active');
-      }
-    });
   }
 
   /* ═══════════════════════════════════════════════════════
@@ -263,7 +297,7 @@
       const lines = code.split('\n');
       const result = [];
       let i = 0;
-      const methodsToStub = ['bindNav', 'bindRefresh'];
+      const methodsToStub = ['bindNav', 'bindRefresh', 'updateTime'];
 
       while (i < lines.length) {
         let stubbed = false;
@@ -382,7 +416,11 @@
     refreshBtn.parentNode.replaceChild(newBtn, refreshBtn);
 
     newBtn.addEventListener('click', () => {
-      if (state.currentModule === 'ads' && window._adApp) {
+      if (state.currentModule === 'store' && window.erpStore) {
+        window.erpStore.refresh();
+      } else if (state.currentModule === 'products') {
+        window.dispatchEvent(new Event('erp-refresh-products'));
+      } else if (state.currentModule === 'ads' && window._adApp) {
         showToast('正在刷新广告数据...');
         (window._adApp.loadEverything || window._adApp.loadAllData).call(window._adApp).then(() => {
           window._adApp.renderCurrentView();
@@ -419,23 +457,26 @@
   /* ═══════════════════════════════════════════════════════
      更新 header 时间
      ═══════════════════════════════════════════════════════ */
+  const clocks = [
+    ['#header-time', '北京时间', 'Asia/Shanghai'],
+    ['#header-time-mexico', '墨西哥城', 'America/Mexico_City'],
+    ['#header-time-us', '美国东部', 'America/New_York'],
+  ].map(([selector, label, timeZone]) => ({
+    selector, label, formatter: new Intl.DateTimeFormat('zh-CN', {
+      timeZone, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }),
+  }));
+
   function updateHeaderTime() {
-    const el = document.getElementById('header-time');
-    if (!el) return;
     const now = new Date();
-    const options = { month: 'long', day: 'numeric', weekday: 'long' };
-    el.textContent = now.toLocaleDateString('zh-CN', options);
+    for (const { selector, label, formatter } of clocks) $(selector).textContent = `${label} ${formatter.format(now)}`;
   }
 
   /* ═══════════════════════════════════════════════════════
      初始化
      ═══════════════════════════════════════════════════════ */
   function init() {
-    // 初始化一级菜单折叠
-    initMenuGroups();
-
-    // 默认展开物流分组
-    expandMenuGroup('logistics');
+    activeNav('dashboard');
 
     // 绑定二级导航按钮（子菜单项）
     $$('.nav-btn').forEach(btn => {
@@ -467,11 +508,34 @@
     if (adModule) adModule.classList.remove('active');
     $$('#ad-module > .view').forEach(v => v.classList.remove('active'));
 
-    const shipmentId = new URLSearchParams(window.location.search).get('shipment');
-    const linkedShipment = shipmentId && rawShipments().find((row) => row.id === shipmentId && row.declarationItems);
-    if (linkedShipment) {
-      fillForm(linkedShipment);
-      switchView('create');
+    window.prepareCatalog = () => loadEmbeddedPage('products', $('#erp-products'));
+    window.navigateERP = switchView;
+    window.erpOpenShipment = (id, inList = false) => {
+      if (!id) return false;
+      customShipments = readShipmentList(storageKey);
+      const record = rawShipments().find((row) => row.id === id && row.declarationItems);
+      if (!record) return false;
+      if (inList) {
+        $('#global-search').value = '';
+        for (const id of ['#platform-filter', '#store-filter', '#provider-filter', '#status-filter']) $(id).value = 'all';
+        initFilters();
+        switchView('tracking');
+        const button = $('#tracking-table').querySelector(`[data-edit-id="${CSS.escape(record.id)}"]`);
+        button?.closest('tr').classList.add('new-shipment');
+        button?.focus({ preventScroll: false });
+        showToast('货件已创建，可在列表查看。', 'success');
+      } else {
+        fillForm(record);
+        switchView('create');
+      }
+      return true;
+    };
+    const query = new URLSearchParams(location.search);
+    const view = query.get('view');
+    if (!window.erpOpenShipment(query.get('createdShipment'), true) &&
+        !window.erpOpenShipment(query.get('shipment')) &&
+        (Object.hasOwn(embeddedViews, view) || Object.hasOwn(logisticsTitles, view))) {
+      switchView(view);
     }
 
     console.log('[ERP] 统一系统初始化完成');

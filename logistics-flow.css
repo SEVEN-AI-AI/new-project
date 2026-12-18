@@ -1,0 +1,39 @@
+.flow-page,.lf-dialog{color:#162b4e;font-family:"Microsoft YaHei",sans-serif;font-size:14px;font-variant-numeric:tabular-nums;min-width:0}
+.flow-page.active{display:block;max-width:100%}
+.lf-head,.flow-bulk{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.lf-head h3{margin:0 auto 0 0}
+.flow-bulk{padding:12px 0;color:#586c89}
+.lf-head select,.lf-head input,.lf-dialog input,.lf-dialog select,.flow-bulk button,.lf-main,.lf-plain,.lf-ok{border-radius:7px;padding:9px 12px;font:inherit;background:white;color:#1b3962;border:1px solid #d0ddef;max-width:100%;min-width:0}
+.lf-main{background:#245cdb;color:white;border-color:#245cdb}
+.lf-ok{color:#08765d;background:#edfaf5}
+.lf-link,.lf-danger,.lf-scroll button[class*=lf-stage]{padding:4px;border:none;background:transparent;font:inherit;font-weight:600;color:#1955c5;cursor:pointer}
+.lf-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(136px,1fr));gap:12px;margin:18px 0}
+.lf-stats div{background:white;border:1px solid #dce5f2;border-radius:12px;padding:17px;color:#526985}
+.lf-stats strong{display:block;color:#152e50;font-size:22px;margin-top:6px}
+.lf-scroll{overflow:auto;background:white;border:1px solid #d8e3ef;border-radius:11px;max-height:64vh;margin:14px 0}
+.lf-scroll table{width:100%;border-spacing:0;border-collapse:separate;white-space:nowrap;font-size:13px;min-width:0}
+.lf-scroll th,.lf-scroll td{padding:11px;text-align:center;vertical-align:middle;border:solid #e1e7f0;border-width:0 1px 1px 0}
+.lf-scroll th{background:#fbe8da;color:#46382c;position:sticky;top:0;z-index:2}
+.lf-scroll tr:hover td{box-shadow:inset 0 0 0 100px #427fea08}
+.lf-scroll .lf-pin{position:sticky;left:0;background:white;z-index:1;text-align:left}
+.lf-photo{display:inline-grid;place-items:center;width:34px;height:34px;vertical-align:middle;background:#f1f6fd;color:#8ba2c1;border-radius:6px}
+.lf-photo img{width:34px;height:34px;object-fit:contain}
+.lf-scroll .lf-pink{background:#ffedf2}.lf-scroll .lf-yellow{background:#fff5d6}
+.lf-scroll .lf-sent,.lf-stats .lf-sent{color:#753bb4;background:#f6efff;font-weight:700}
+.lf-scroll .lf-green,.lf-stats .lf-green{background:#e9f9f0;color:#087448;font-weight:700}
+.lf-stats .lf-green,.lf-stats .lf-sent{background:none}
+.lf-stats .lf-red,.lf-red,.lf-danger,.lf-dialog [role=alert]{color:#bc303c}
+.lf-scroll button.lf-stage1{background:#d8f4df;color:#106043}
+.lf-scroll button.lf-stage2,.lf-scroll button.lf-stage3{background:#ebedf2;color:#433a65}
+.flow-page small,.lf-dialog small{display:block;color:#586d87;font-size:12px;margin:4px 0;line-height:1.6}
+.lf-dialog{width:min(820px,94vw);max-height:88vh;padding:24px;border:0;border-radius:14px;background:white;box-shadow:0 18px 70px #16305644;margin:auto}
+.lf-dialog::backdrop{background:#0b224861}
+.lf-dialog form{display:grid;gap:12px;margin-top:16px;grid-template-columns:minmax(0,1fr)}
+.lf-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;padding:10px 0}
+.lf-dialog label{display:grid;gap:6px;font-size:13px;font-weight:600;min-width:0}
+.lf-dialog input[type=checkbox],.flow-check{width:17px;height:17px}
+.lf-dialog label:has(input[type=checkbox]){display:flex;align-items:center}
+.lf-dialog button,.flow-page button,.flow-bulk button{cursor:pointer}
+.lf-dialog button:hover,.flow-page button:hover,.flow-bulk button:hover{filter:brightness(.92);text-decoration:underline}
+.sidebar .nav{overflow-y:auto;min-height:0}
+@media(max-width:640px){.lf-dialog{padding:14px}.lf-stats{gap:6px}.lf-stats div{padding:10px}.lf-stats strong{font-size:17px}}

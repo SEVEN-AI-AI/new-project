@@ -146,7 +146,7 @@ const Utils = {
    API封装
    ═══════════════════════════════════════════════════════ */
 async function apiGet(path) {
-  if (isStaticApiPath(path)) return staticApiGet(path);
+  if (location.protocol === "file:") return staticApiGet(path);
   try {
     const res = await fetch(`${API}${path}`);
     if (res.ok) return res.json();

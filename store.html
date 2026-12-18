@@ -4,9 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>店铺管理 · 美客多ERP</title>
-  <link rel="stylesheet" href="./styles.css?v=2026112430" />
-  <link rel="stylesheet" href="./ad-system.css?v=2026112430" />
-  <link rel="stylesheet" href="./store.css?v=2026112430" />
+  <link rel="stylesheet" href="./styles.css?v=release-clean1" />
+  <link rel="stylesheet" href="./ad-system.css?v=release-clean1" />
+  <link rel="stylesheet" href="./store.css?v=release-clean1" />
+  <link rel="stylesheet" href="./ui.css?v=release-clean1">
 </head>
 <body class="ad-module store-module">
   <div class="shell">
@@ -153,8 +154,8 @@
                   <span>归属店铺</span>
                   <select id="import-store"><option value="">跨境1店</option></select>
                 </label>
-                <input type="file" id="import-file" accept=".xlsx,.xlsm" hidden />
-                <button class="primary-btn" type="button" id="btn-import">选择文件并导入</button>
+                <input type="file" id="store-import-file" accept=".xlsx,.xlsm" hidden />
+                <button class="primary-btn" type="button" id="store-import-button">选择文件并导入</button>
               </div>
               <div class="import-card">
                 <h4>③ 演示数据</h4>
@@ -187,7 +188,7 @@
     </div>
   </div>
 
-  <div id="toast" class="toast hidden"></div>
-  <script src="./store.js?v=2026112430"></script>
+  <div id="store-toast" class="toast hidden"></div>
+  <script src="./store.js?v=release-clean1"></script>
 </body>
 </html>
