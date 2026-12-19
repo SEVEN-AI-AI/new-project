@@ -11,7 +11,7 @@
   <script src="./product-workbook-images.js?v=empty1" defer></script>
   <script src="./carrier-declarations.js?v=empty1" defer></script>
   <script src="./preview-carrier-profiles.js?v=empty1" defer></script>
-  <script src="./product-catalog.js?v=empty1" defer></script>
+  <script src="./product-catalog.js?v=category2" defer></script>
   <link rel="stylesheet" href="./preview.css" />
   <link rel="stylesheet" href="./ui.css?v=layout1">
 <script src="./reset-preview.js"></script></head>
@@ -92,7 +92,7 @@
       <form id="product-import-form">
         <h3 id="product-import-title">导入产品表</h3>
         <div class="product-fields">
-          <label>导入分类<select id="product-import-category" required></select></label>
+          <label>默认分类（表内留空时使用）<select id="product-import-category"></select></label>
           <label>产品表文件<input id="product-import-file" type="file" accept=".xlsx,.csv" required /></label>
         </div>
         <p>本次导入的产品统一归入所选分类。已存在的 SKU 会更新分类。</p>

@@ -1045,7 +1045,7 @@
     ['brand', '品牌'], ['model', '型号'], ['unitsPerCarton', '装箱数量（件/箱）'],
     ['lengthCm', '箱长（cm）'], ['widthCm', '箱宽（cm）'], ['heightCm', '箱高（cm）'],
     ['cartonGrossWeight', '单箱毛重（kg）'], ['unitWeight', '单件重量（kg）'],
-    ...goodsFlags, ['description', '产品描述'],
+    ...goodsFlags, ['description', '产品描述'], ['categoryName', '产品分类'],
   ];
   const requiredImportFields = ['sku', 'name', 'material', 'hsCode', 'unitsPerCarton', 'lengthCm', 'widthCm', 'heightCm'];
   const productImageColumn = 'SKU 图片';
@@ -1080,7 +1080,7 @@
       ['填写说明'],
       ['在「产品表」第 2 行起填写，每行一个 SKU，保留第一行表头。'],
       [`必填列：${importColumns.filter(([key]) => requiredImportFields.includes(key)).map(([, label]) => label).join('、')}`],
-      ['导入时在产品页选择本批分类。同 SKU 更新已有档案，留空的可选列沿用原值。'],
+      ['每行填写产品分类名称，新名称会自动创建。分类留空时使用导入窗口选择的默认分类。同 SKU 更新已有档案，留空的可选列沿用原值。'],
       ['带电、带磁、液体、粉末和危险品填写「是」或「否」；新增 SKU 留空默认为「否」。'],
       ['在「SKU 图片」列插入 PNG 或 JPG，每行一张。悬浮图片请将左上角放在对应的 SKU 行内。'],
     ]);
@@ -1112,6 +1112,11 @@
       const record = {};
       for (const { key, label, index: column } of columns) {
         const value = String(row[column] ?? '').trim();
+        if (key === 'categoryName') {
+          if (value.length > 40) throw new Error('第 ' + (index + 2) + ' 行分类名称超过 40 字。');
+          record.categoryName = value;
+          continue;
+        }
         const field = productForm.elements[key].cloneNode(true);
         field.value = value;
         const numeric = numberFields.includes(key);
@@ -1151,19 +1156,40 @@
       transaction.oncomplete = () => resolve({ updated, added: newProducts.length - updated,
         images: newProducts.filter(product => product.image).length });
       transaction.onabort = () => reject(transaction.error || new Error('产品导入失败。'));
-      requireCategory(transaction, categoryId, () => {
-        for (const product of newProducts) {
-          const existing = records.get(product.sku);
-          existing.onsuccess = () => {
-            if (existing.result) updated++;
-            records.put({
-              ...Object.fromEntries(textFields.map(key => [key, ''])),
-              ...Object.fromEntries(numberFields.map(key => [key, null])),
-              ...Object.fromEntries(goodsFlags.map(([key]) => [key, '否'])),
-              image: null, ...existing.result, ...product, categoryId,
-            });
-          };
-        }
+      requireCategory(transaction, categoryId === 'none' ? '' : categoryId, () => {
+        const store = transaction.objectStore('categories');
+        const all = store.getAll();
+        all.onsuccess = () => {
+          const ids = new Map(all.result.map(item => [item.categoryKey, item.id]));
+          for (const {categoryName, ...product} of newProducts) {
+            if (!categoryName && !categoryId) {
+              reject(new Error('SKU ' + product.sku + ' 缺少产品分类，请补填或选择默认分类。'));
+              transaction.abort();
+              return;
+            }
+            let rowCategory = categoryId === 'none' ? '' : categoryId;
+            if (categoryName === '未分类') rowCategory = '';
+            else if (categoryName) {
+              const key = categoryName.normalize('NFKC').toLowerCase();
+              if (!ids.has(key)) {
+                const id = Array.from(crypto.getRandomValues(new Uint32Array(2)), n => n.toString(16).padStart(8, '0')).join('');
+                store.add({id, name: categoryName, categoryKey: key});
+                ids.set(key, id);
+              }
+              rowCategory = ids.get(key);
+            }
+            const existing = records.get(product.sku);
+            existing.onsuccess = () => {
+              if (existing.result) updated++;
+              records.put({
+                ...Object.fromEntries(textFields.map(key => [key, ''])),
+                ...Object.fromEntries(numberFields.map(key => [key, null])),
+                ...Object.fromEntries(goodsFlags.map(([key]) => [key, '否'])),
+                image: null, ...existing.result, ...product, categoryId: rowCategory,
+              });
+            };
+          }
+        };
       }, reject);
     });
   }
@@ -1183,11 +1209,11 @@
     const file = importFileInput.files[0];
     const category = importCategory.value;
     const buttons = [...importForm.querySelectorAll('button')];
-    if (!file || !category || importForm.hasAttribute('aria-busy')) return;
+    if (!file || importForm.hasAttribute('aria-busy')) return;
     importForm.setAttribute('aria-busy', 'true');
     buttons.forEach(button => { button.disabled = true; });
     try {
-      const { updated, added, images } = await importProductFile(file, category === 'none' ? '' : category);
+      const { updated, added, images } = await importProductFile(file, category);
       categoryFilter.value = category;
       await refreshProducts();
       importDialog.close();
