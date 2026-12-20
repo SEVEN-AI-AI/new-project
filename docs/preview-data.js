@@ -119,7 +119,7 @@ window.previewData = (() => {
     const store = query.get('store');
     const sku = query.get('sku');
     const date = query.get('date') || today;
-    const byStore = row => !store || row.store === store;
+    const byStore = row => shopDirectory.active(row.store) && (!store || row.store === store);
     const orders = data.orders.filter(byStore);
     const ads = data.ads.filter(row => byStore(row) && (!sku || row.sku === sku));
     switch (path) {

@@ -386,8 +386,21 @@
     if (!present.length) cell.textContent = '—';
   }
 
+  let page = 1;
+  function pageRows() {
+    const all = visibleProducts(), size = Number(byId('products-limit').value);
+    const pages = Math.max(1, Math.ceil(all.length / size));
+    page = Math.max(1, Math.min(page, pages));
+    byId('products-position').textContent = page + ' / ' + pages + ' 页 · 共 ' + all.length + ' 条';
+    byId('products-prev').disabled = page === 1;
+    byId('products-next').disabled = page === pages;
+    return all.slice((page-1)*size,page*size);
+  }
+  byId('products-limit').onchange = () => {page=1;renderProducts()};
+  byId('products-prev').onclick = () => {page--;renderProducts()};
+  byId('products-next').onclick = () => {page++;renderProducts()};
   function renderProducts() {
-    const visible = visibleProducts();
+    const visible = pageRows();
     const rows = document.createDocumentFragment();
     for (const url of thumbnailUrls.splice(0)) URL.revokeObjectURL(url);
     for (const product of visible) {
@@ -604,9 +617,9 @@
       const configured = [...carrierDeclarations.carriers.keys()].map((provider) => ({ provider }));
       const records = declarationShipmentRecords().concat(costRows);
       setShippingOptions('provider', configured, '请选择货代');
-      setShippingOptions('platform', records);
+      setShippingOptions('platform', [...shopDirectory.platforms().map(platform=>({platform})),...records]);
       declarationForm.elements.platform.value = '美客多';
-      byId('declaration-store-options').replaceChildren(...[...new Set(records.map((record) => record.store)
+      byId('declaration-store-options').replaceChildren(...[...new Set([...shopDirectory.codes(), ...records.map((record) => record.store)]
         .filter((store) => /^[a-z0-9][a-z0-9_-]{0,29}$/i.test(store || '')))].map((store) => new Option(store)));
     } catch {
       setMessage('product-status', '无法读取现有货件，请检查浏览器的站点存储设置。');
@@ -1342,11 +1355,11 @@
     }
   });
 
-  search.addEventListener('input', renderProducts);
-  categoryFilter.addEventListener('change', renderProducts);
+  search.addEventListener('input', () => {page=1;renderProducts()});
+  categoryFilter.addEventListener('change', () => {page=1;renderProducts()});
   selectAll.addEventListener('change', () => {
     const checked = selectAll.checked;
-    for (const product of visibleProducts()) {
+    for (const product of pageRows()) {
       if (checked) selectedSkus.add(product.sku);
       else selectedSkus.delete(product.sku);
     }

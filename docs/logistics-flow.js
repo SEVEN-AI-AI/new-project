@@ -27,7 +27,7 @@
   const stock = l=>received(l)-sent(l);
   const free = l=>stock(l)-held(l);
   const rowKey = l=>JSON.stringify([l.store,l.sku,l.warehouse]);
-  const group = l=>db.lines.filter(x=>rowKey(x)===rowKey(l));
+  const group = l=>db.lines.filter(x=>shopDirectory.active(x.store)&&rowKey(x)===rowKey(l));
   const sameMaster = r=>rawShipments().filter(t=>t.masterId===r.masterId);
   const btn=(title,action,id="",cls="link")=>`<button type="button" class="lf-${cls}" data-flow="${action}" data-key="${h(id)}">${h(title)}</button>`;
   const master=r=>r.masterId?btn(r.masterId+" · "+sameMaster(r).length+" 票","master",r.id):"—";
@@ -146,7 +146,7 @@
     if(!page)return;
     const id=page.id, bill=id==="freight", cal=id==="dispatch";
     search=keyOf($("#global-search").value);
-    const rows=db.lines.filter(l=>(!store||store===l.store)&&(!sku||l.sku===sku)&&(!wh||bill||l.warehouse===wh)&&
+    const rows=db.lines.filter(l=>shopDirectory.active(l.store)&&(!store||store===l.store)&&(!sku||l.sku===sku)&&(!wh||bill||l.warehouse===wh)&&
       (l.ticket?ticket(l.ticket)&&match(ticket(l.ticket)):!provider&&!masterId&&(!search||keyOf(l.sku).includes(search))));
     const controls=[
       filter("store","全部店铺",[...all.map(r=>r.store),...db.lines.map(l=>l.store)],store),

@@ -1,13 +1,13 @@
 ﻿<!doctype html>
 <html lang="zh-CN">
-<head>
+<head><script src="./shop-directory.js?v=shop1"></script><link rel="stylesheet" href="./dialog-standard.css?v=1">
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>美客多ERP系统</title>
   <link rel="stylesheet" href="./styles.css?v=preview-4195191" />
   <link rel="stylesheet" href="./erp.css?v=preview-4195191" />
   <link rel="stylesheet" href="./preview.css" />
-  <script src="./preview-data.js?v=empty1"></script>
+  <script src="./preview-data.js?v=shop1"></script>
 <link rel="stylesheet" href="./logistics-flow.css?v=1217a">
 <link rel="stylesheet" href="./profit.css?v=cost-v1">
   <link rel="stylesheet" href="./ui.css?v=layout1">
@@ -43,7 +43,7 @@
         </div>
         <nav class="nav">
           <div class="nav-group" data-group="products">
-            <p class="nav-section-title">基础数据</p>
+            <p class="nav-section-title">基础数据</p><button class="nav-btn" data-view="platform-admin"><span class="nav-icon">▦</span> 平台管理</button>
             <button class="nav-btn product-nav-link" type="button" data-view="products"><span class="nav-icon" aria-hidden="true">&#9638;</span> 产品表</button>
           </div>
           <div class="nav-group" data-group="business">
@@ -51,7 +51,7 @@
             <button class="nav-btn" type="button" data-view="profit"><span class="nav-icon" style="color:#168565">↗</span> 利润表</button>
           </div>
           <div class="nav-group" data-group="store">
-            <p class="nav-section-title">店铺管理</p>
+            <p class="nav-section-title">店铺管理</p><button class="nav-btn" data-view="shop-admin"><span class="nav-icon">▤</span> 店铺档案</button>
             <button class="nav-btn" type="button" data-view="store-overview"><span class="nav-icon" aria-hidden="true">&#9684;</span> 整体店铺数据</button>
             <button class="nav-btn" type="button" data-view="store-orders"><span class="nav-icon" aria-hidden="true">&#8801;</span> 订单明细</button>
             <button class="nav-btn" type="button" data-view="store-import"><span class="nav-icon" aria-hidden="true">&#8679;</span> 订单明细导入</button>
@@ -189,7 +189,7 @@
                     <label data-field-label="物流商单号"><span id="tracking-no-label">物流商单号 *</span><input name="trackingNo" placeholder="请输入物流商单号" required /></label>
                     <label>总 Shipment ID<input name="masterId" list="master-list" placeholder="同批多票填写相同 ID" /></label><datalist id="master-list"></datalist>
                     <label data-field-label="客户单号">客户单号<input name="customerOrderNo" placeholder="客户单号" /></label>
-                    <label data-field-label="平台">平台 *<input name="platform" list="platform-options" placeholder="选择或输入平台" required /></label>
+                    <label data-field-label="平台">平台 *<input name="platform" value="美客多" list="platform-options" placeholder="选择或输入平台" required /></label>
                     <label data-field-label="店铺">店铺<input name="store" list="store-options" placeholder="选择或输入店铺" /></label>
                     <label data-field-label="平台货件号">平台货件号<input name="platformShipmentNo" placeholder="请输入平台货件号" /></label>
                     <label data-field-label="下单日期">下单日期<input name="orderDate" type="text" data-date-input readonly placeholder="选择日期" /></label>
@@ -268,7 +268,7 @@
           </section>
         </section>
 
-        <section class="view logistics-module flow-page" id="freight"></section>
+        <section class="view logistics-module admin-page" id="shop-admin"></section><section class="view logistics-module admin-page" id="platform-admin"></section><section class="view logistics-module flow-page" id="freight"></section>
         <section class="view logistics-module flow-page" id="ml-orders"></section>
         <section class="view logistics-module flow-page" id="warehouse"></section>
         <section class="view logistics-module flow-page" id="dispatch"></section>
@@ -449,12 +449,12 @@
   <div id="toast" class="toast hidden"></div>
 
   <!-- 物流系统JS（不修改）-->
-  <script src="./shipment-data.js?v=empty1"></script>
-  <script src="./app.js?v=empty1"></script>
+  <script src="./shipment-data.js?v=shop1"></script>
+  <script src="./app.js?v=shop1"></script>
   <!-- 统一适配层 -->
-  <script src="./logistics-flow.js?v=empty1"></script>
-  <script src="./profit.js?v=empty1"></script>
-  <script src="./erp.js?v=empty1"></script>
+  <script src="./logistics-flow.js?v=shop1"></script>
+  <script src="./profit.js?v=shop1"></script>
+  <script src="./erp.js?v=shop1"></script>
   <!-- 单品广告诊断（ad_records）独立渲染 -->
   <script>
   (function() {

@@ -10,11 +10,11 @@ const pct=["refund","commission","rfc","tax","storage","ads","discount"];
 const fmt=(n,d=2)=>Number.isFinite(n)?n.toFixed(d):"—",percent=n=>n==null?"—":fmt(n*100)+"%";
 const uid=()=>crypto.randomUUID?.()||Date.now()+"-"+Math.random();
 let data,shop,mode="active",query="",catalog=[],rev,urls=[];
-const stores=()=>[...new Set([...data.stores.map(s=>s.id),...shipments().map(s=>s.store),...JSON.parse(localStorage.getItem(storageKey+".fulfillment.v1")||'{"lines":[]}').lines.map(x=>x.store),...JSON.parse(localStorage.getItem("new-project.preview.reset1.store-and-ads.v1")||"{}").orders?.map(x=>x.store)||[]].filter(v=>v&&v!=="/"))];
+const stores=()=>[...new Set([...shopDirectory.names(),...data.stores.map(s=>s.id),...shipments().map(s=>s.store),...JSON.parse(localStorage.getItem(storageKey+".fulfillment.v1")||'{"lines":[]}').lines.map(x=>x.store),...JSON.parse(localStorage.getItem("new-project.preview.reset1.store-and-ads.v1")||"{}").orders?.map(x=>x.store)||[]].filter(v=>v&&v!=="/"&&shopDirectory.active(v)))];
 function read(){
  rev=localStorage.getItem(key);
  data=rev?JSON.parse(rev):{stores:[],rows:[]};
- shop=shop||data.shop||stores()[0]||"本土3店";
+ shop=[shop,data.shop,...stores(),"本土3店"].find(v=>v&&shopDirectory.active(v))||"";
 }
 const config=()=>data.stores.find(x=>x.id===shop);
 function ensure(){
@@ -41,7 +41,7 @@ function metrics(r){
 }
 function render(){
  urls.forEach(u=>URL.revokeObjectURL(u));urls=[];
- const all=data.rows.filter(r=>r.shop===shop),active=all.filter(r=>!r.paused),s=config()||rates;
+ const all=data.rows.filter(r=>r.shop===shop&&shopDirectory.active(shop)),active=all.filter(r=>!r.paused),s=config()||rates;
  const list=all.filter(r=>(mode==="all"||!!r.paused===(mode==="paused"))&&[r.sku,r.name,r.upc,r.code,r.tag].some(x=>keyOf(x).includes(keyOf(query))));
  const cols=["图片 / SKU","定位 / 方案","含税售价","毛利润 MXN","利润率","毛利润 RMB","平衡 ACOS","回报率","总数量","售价 USD","采购 MXN","头程 MXN","退款","佣金","RFC 税","店铺税","尾程","固定成本","仓储","广告","折扣","不含广告","中转墨","墨转美","UPC","仓库代码","功能","操作"];
  root.innerHTML=`<div class="lf-head"><select aria-label="利润店铺" id="pr-shop">${opts([...new Set([shop,...stores()])],shop)}</select>${btn("＋ 店铺","shop")}${btn("店铺税率与汇率","settings")}<span class="pr-space"></span>${btn("导入定价表","import")}${btn("＋ 新增 SKU","new","","main")}</div>
