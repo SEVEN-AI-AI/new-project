@@ -20,7 +20,7 @@
   /* ═══════════════════════════════════════════════════════
      标题映射
      ═══════════════════════════════════════════════════════ */
-  const logisticsTitles = { 'shop-admin':'店铺档案','platform-admin':'平台管理', profit: '利润表',
+  const logisticsTitles = { 'shop-admin':'店铺管理', profit: '利润表',
     ...{"freight":"物流费用","ml-orders":"美客多下单","warehouse":"海外仓库存","dispatch":"送仓时间表"},
     'dashboard': '全链路经营总览',
     'create': '创建货件',
@@ -248,7 +248,7 @@
       if (target) target.classList.add('active');
       if (logFilters) logFilters.style.display = (viewId === 'profit' || target?.matches('.flow-page,.admin-page')) ? 'none' : '';
 
-      if (['shop-admin','platform-admin'].includes(viewId)) shopDirectory.render(viewId);
+      if (viewId === 'shop-admin') shopDirectory.render(viewId);
       if (viewId === 'profit') window.showProfit(); // 更新物流相关的 UI
       const backBtn = $('#back-to-list');
       if (backBtn) backBtn.hidden = viewId !== 'create';
