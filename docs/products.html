@@ -11,7 +11,7 @@
   <script src="./product-workbook-images.js?v=empty1" defer></script>
   <script src="./carrier-declarations.js?v=empty1" defer></script>
   <script src="./preview-carrier-profiles.js?v=empty1" defer></script>
-  <script src="./product-catalog.js?v=category2" defer></script>
+  <script src="./product-catalog.js?v=category3" defer></script>
   <link rel="stylesheet" href="./preview.css" />
   <link rel="stylesheet" href="./ui.css?v=layout1">
 <script src="./reset-preview.js"></script></head>
@@ -92,13 +92,11 @@
       <form id="product-import-form">
         <h3 id="product-import-title">导入产品表</h3>
         <div class="product-fields">
-          <label>默认分类（表内留空时使用）<select id="product-import-category"></select></label>
           <label>产品表文件<input id="product-import-file" type="file" accept=".xlsx,.csv" required /></label>
         </div>
-        <p>本次导入的产品统一归入所选分类。已存在的 SKU 会更新分类。</p>
+        <p>每个 SKU 按表格中的「产品分类」归类，新分类自动创建。</p>
         <p id="product-import-error" class="product-error" role="alert" hidden></p>
         <div class="product-actions dialog-actions">
-          <button id="product-import-categories" type="button" class="ghost-btn">管理分类</button>
           <button type="button" class="ghost-btn" data-close-dialog>取消</button>
           <button type="submit" class="primary-btn">开始导入</button>
         </div>
@@ -143,7 +141,7 @@
 <label>箱宽（cm）<input name="widthCm" type="number" min="0.01" max="100000" step="0.01" required /></label>
 <label>箱高（cm）<input name="heightCm" type="number" min="0.01" max="100000" step="0.01" required /></label>
 <label>单箱毛重（kg）<input name="cartonGrossWeight" type="number" min="0.001" max="999999" step="0.001" /></label>
-<label>单件重量（kg）<input name="unitWeight" type="number" min="0.001" max="999999" step="0.001" /></label></div></section>
+<label>单件重量（kg）<input name="unitWeight" type="number" min="0.001" max="999999" step="any" /></label></div></section>
 <section id="pe-4"><h4>产品属性</h4><div class="pe-grid"><label>带电<select name="battery"><option>否</option><option>是</option></select></label>
 <label>带磁<select name="magnet"><option>否</option><option>是</option></select></label>
 <label>液体<select name="liquid"><option>否</option><option>是</option></select></label>
