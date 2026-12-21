@@ -18,3 +18,5 @@ html body dialog h3 {font-size:18px;color:#172b47}
 html body :is(.admin-page,.flow-page,.product-page,main) button:is([data-new],[data-edit],[data-toggle],[data-flow],.primary-btn,.ghost-btn,[id*="import"]) {border:1px solid #c6d7ec;border-radius:7px;padding:6px 11px;background:#f4f8ff;color:#244e85;font:inherit;line-height:1.35;cursor:pointer}
 html body :is(.admin-page,.product-page,main) button:is([data-new],.primary-btn) {background:#2864d7;color:white;border-color:#2864d7}
 html body button:is([data-edit],[data-toggle],[data-flow])+button {margin-inline-start:4px}
+.inv-tabs {display:flex;gap:8px;margin:12px 0}.inv-tabs .lf-main{font-weight:700;border-bottom:3px solid #2864d7!important}
+.lf-scroll td.age-overdue {background:#fff0f0;color:#ac172c;font-weight:700}

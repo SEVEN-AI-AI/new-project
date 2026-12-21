@@ -1,13 +1,13 @@
 ﻿<!doctype html>
 <html lang="zh-CN">
-<head><script src="./shop-directory.js?v=flow3"></script><link rel="stylesheet" href="./dialog-standard.css?v=flow3">
+<head><script src="./shop-directory.js?v=inventory4"></script><link rel="stylesheet" href="./dialog-standard.css?v=inventory4">
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>美客多ERP系统</title>
   <link rel="stylesheet" href="./styles.css?v=preview-4195191" />
   <link rel="stylesheet" href="./erp.css?v=preview-4195191" />
   <link rel="stylesheet" href="./preview.css" />
-  <script src="./preview-data.js?v=flow3"></script>
+  <script src="./preview-data.js?v=inventory4"></script>
 <link rel="stylesheet" href="./logistics-flow.css?v=1217a">
 <link rel="stylesheet" href="./profit.css?v=cost-v1">
   <link rel="stylesheet" href="./ui.css?v=layout1">
@@ -264,7 +264,7 @@
         <section id="tracking" class="view logistics-module">
           <section class="panel">
             <div class="panel-head"><h3>物流时效追踪</h3><span>点击单号可进入编辑</span></div>
-            <div class="flow-bulk"><button type="button" id="group-select">批量设置总 Shipment ID</button> <span id="group-count"></span></div><div class="table-wrap"><table id="tracking-table"></table></div>
+            <div class="flow-bulk"><button type="button" id="group-select">批量设置总 Shipment ID</button> <button type="button" data-flow="bulk-receive" data-key="">批量登记入库</button> <span id="group-count"></span></div><div class="table-wrap"><table id="tracking-table"></table></div>
           </section>
         </section>
 
@@ -449,12 +449,12 @@
   <div id="toast" class="toast hidden"></div>
 
   <!-- 物流系统JS（不修改）-->
-  <script src="./shipment-data.js?v=flow3"></script>
-  <script src="./app.js?v=flow3"></script>
+  <script src="./shipment-data.js?v=inventory4"></script>
+  <script src="./app.js?v=inventory4"></script>
   <!-- 统一适配层 -->
-  <script src="./logistics-flow.js?v=flow3"></script>
-  <script src="./profit.js?v=flow3"></script>
-  <script src="./erp.js?v=flow3"></script>
+  <script src="./logistics-flow.js?v=inventory4"></script>
+  <script src="./profit.js?v=inventory4"></script>
+  <script src="./erp.js?v=inventory4"></script>
   <!-- 单品广告诊断（ad_records）独立渲染 -->
   <script>
   (function() {
