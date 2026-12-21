@@ -99,25 +99,32 @@
     const status=r=>db.payments[r.id]?"已付款":r.costTotal==null?"待补费用":"待付款";
     const bills=rows.filter(r=>!paid||status(r)===paid);
     return stats([["待付款",money(total(rows,r=>status(r)==="待付款"?r.costTotal:0)),"lf-red"],["已付款",money(total(rows,r=>db.payments[r.id]?.amount)),"lf-green"],["待补费用",rows.filter(r=>r.costTotal==null).length+" 票"],["当前列表",bills.length+" 票"]])+
-    table(["物流单号 / 客户单号","总 Shipment ID","货代","店铺","总方数","账单方数","单价 / 方","整票应付","付款状态","分摊 / 件","SKU 下单"],bills.map(r=>tr([
+    table(["物流单号 / 客户单号","总 Shipment ID","货代","店铺","总方数","账单方数","单价 / 方","整票应付","付款状态","分摊 / 件"],bills.map(r=>tr([
       btn(shipmentDisplayNo(r),"detail",r.id)+note(r.customerOrderNo),master(r),h(r.provider),[h(r.store),"lf-pink"],fmtNum(r.volume,3),fmtNum(r.billedVolume,3),money(r.quotedCbmRate),[money(r.costTotal),"lf-red"],
-      r.costTotal==null?btn("补费用","edit",r.id):btn(db.payments[r.id]?"已付款 · 撤销":"标记已付款","pay",r.id,db.payments[r.id]?"ok":"plain")+note(db.payments[r.id]?.date),
-      [money(r.avgCost),"lf-sent"],has(r.id)?btn("查看下单","orders",r.id):btn("下推下单","push",r.id,"main")
+      r.costTotal==null?btn("补费用","edit",r.id):btn(db.payments[r.id]?"撤销付款":"标记已付款","pay",r.id,db.payments[r.id]?"ok":"plain")+note(db.payments[r.id]?.date),
+      [money(r.avgCost),"lf-sent"]
     ])))+note("按货件计费，同票多个 SKU 只计一次。金额汇总涵盖当前筛选范围内的所有付款状态。");
   }
+  function receiving(l){
+    return received(l)<l.qty?btn("登记入库","receive",l.id):"";
+  }
   function orders(rows){
+    const pending=all.filter(r=>!has(r.id)&&match(r)&&(!store||store===r.store)&&!sku&&(!orderDay||orderDay===r.orderDate));
+
     rows=rows.filter(l=>l.ticket&&(!orderDay||l.date===orderDay));
-    return stats([["货件",unique(rows.map(l=>l.ticket)).length+" 票"],["下单数量",total(rows,l=>l.qty)],["累计实收",total(rows,received)],["实际送仓",total(rows,sent),"lf-sent"]])+
+    return stats([["货件",(pending.length+unique(rows.map(l=>l.ticket)).length)+" 票"],["下单数量",total(rows,l=>l.qty)],["累计实收",total(rows,received)],["实际送仓",total(rows,sent),"lf-sent"]])+
     table(["店铺","批次","图片 / SKU","下单日期","物流单号","总 Shipment ID","平台 Shipment ID","每箱 × 箱数","下单数量","采购单价","采购成本","已送仓","剩余","操作"],rows.map(l=>tr([
       [h(l.store),"lf-pink"],[h(l.batch),"lf-yellow"],item(l),h(l.date),btn(shipmentDisplayNo(ticket(l.ticket)),"detail",l.ticket),master(ticket(l.ticket)),
-      btn(l.ship||"填写","line",l.id),l.pack?h(l.pack)+" × "+h(l.boxes):"—",l.qty,money(l.price),money(l.price==null?null:l.qty*l.price),[sent(l),"lf-sent"],l.qty-sent(l),btn("编辑 / 拆单","line",l.id)
-    ])),"请先在物流费用页选择货件，点击「下推下单」。");
+      btn(l.ship||"填写","line",l.id),l.pack?h(l.pack)+" × "+h(l.boxes):"—",l.qty,money(l.price),money(l.price==null?null:l.qty*l.price),[sent(l),"lf-sent"],l.qty-sent(l),btn("编辑 / 拆单","line",l.id)+receiving(l)+(free(l)>0?btn("安排送仓","send",l.id):"")
+    ])),"暂无已填写 SKU 的货件。")+(pending.length?table(["待补货件","店铺","操作"],pending.map(r=>tr([h(shipmentDisplayNo(r)),h(r.store),btn("补充 SKU","push",r.id)]))):"");
   }
   function inventory(rows){
+    const summary=new Map();
+    for(const l of db.lines.filter(l=>shopDirectory.active(l.store)&&(!l.ticket||ticket(l.ticket))&&(!sku||l.sku===sku)&&(!wh||l.warehouse===wh))){const n=summary.get(l.sku)||{stock:0,sent:0,held:0};n.stock+=stock(l);n.sent+=sent(l);n.held+=held(l);summary.set(l.sku,n)}
     return stats([["待入库",total(rows,l=>l.qty-received(l))],["实际送仓",total(rows,sent),"lf-sent"],["在库",total(rows,stock),"lf-green"],["待送占用",total(rows,held)],["可派送",total(rows,l=>Math.max(0,free(l)))]])+
-      table(["店铺","图片 / SKU","海外仓","来源票 / 批次","下单","实收","待入库","实际送仓","在库","已预约","可派送","操作"],rows.map(l=>tr([
-        [h(l.store),"lf-pink"],item(l),h(l.warehouse),h(l.ticket?shipmentDisplayNo(ticket(l.ticket)):"手工期初")+note(l.batch),l.qty,received(l),l.qty-received(l),[sent(l),"lf-sent"],[stock(l),"lf-green"],held(l),Math.max(0,free(l)),((!l.ticket||received(l)<l.qty)?btn("登记入库","receive",l.id):"")+btn("安排送仓","send",l.id)
-      ])),"暂无库存明细。可下推货件，或在送仓时间表手动增加 SKU。");
+      '<h3>店铺库存明细</h3>'+table(["店铺","图片 / SKU","海外仓","来源票 / 批次","下单","实收","待入库","实际送仓","在库","已预约","可派送","操作"],rows.map(l=>tr([
+        [h(l.store),"lf-pink"],item(l),h(l.warehouse),h(l.ticket?shipmentDisplayNo(ticket(l.ticket)):"手工期初")+note(l.batch),l.qty,received(l),l.qty-received(l),[sent(l),"lf-sent"],[stock(l),"lf-green"],held(l),Math.max(0,free(l)),btn("查看明细","trace",l.id)
+      ])),"暂无库存明细。")+'<h3>总库存 · 全部启用店铺</h3>'+table(["SKU","在库","已预约","可派送","实际送仓"],[...summary].map(([sku,n])=>tr([h(sku),[n.stock,"lf-green"],n.held,n.stock-n.held,[n.sent,"lf-sent"]])));
   }
   function calendar(list){
     const rows=list.filter(l=>!db.hidden.includes(rowKey(l)));
@@ -139,6 +146,16 @@
   }
   function render(){
     all=shipments();
+    if(version!==localStorage.getItem(key))read();
+    let changed=false;
+    for(const r of all){
+      const items=r.declarationItems||[];
+      if(has(r.id)||!items.length||!r.store||items.some(x=>!x.sku||!(Number(x.quantity)>0)))continue;
+      for(const x of items)db.lines.push(newLine({ticket:r.id,sku:x.sku,store:r.store,date:r.orderDate||today(),batch:r.masterId||r.orderDate||today(),warehouse:"墨西哥海外仓",qty:Number(x.quantity),ship:items.length===1?r.platformShipmentNo||"":"",pack:x.unitsPerCarton,boxes:x.cartons}));
+      changed=true;
+    }
+    if(changed){const serialized=JSON.stringify(db);localStorage.setItem(key,serialized);version=serialized}
+
     $("#master-list").innerHTML=options(all.map(r=>r.masterId));
     $("#group-count").textContent="勾选同一货代的货件，可一次关联多票";
     page=document.querySelector(".flow-page.active");
@@ -182,7 +199,7 @@
   function push(r){
     const items=r.declarationItems?.length?r.declarationItems:[{quantity:r.quantity||r.cost?.qty}];
     const fields=items.map((x,i)=>`<div class="lf-fields">${field("SKU","sku"+i,x.sku)}${qty("数量",x.quantity,"qty"+i)}${field("店铺","store"+i,r.store)}${field("平台 Shipment ID","ship"+i,items.length===1?r.platformShipmentNo:"","text","")}</div>`).join("");
-    open("下推美客多下单 · "+shipmentDisplayNo(r),'<div class="lf-fields">'+field("下单日期","date",r.orderDate||today(),"date")+field("批次","batch",r.masterId||r.orderDate||today())+field("海外仓","warehouse","墨西哥海外仓")+'</div><div id="lf-items">'+fields+'</div>'+btn("＋ 增加 SKU","more"),"确认下推",(f,form)=>{
+    open("补充货件 SKU · "+shipmentDisplayNo(r),'<div class="lf-fields">'+field("下单日期","date",r.orderDate||today(),"date")+field("批次","batch",r.masterId||r.orderDate||today())+field("海外仓","warehouse","墨西哥海外仓")+'</div><div id="lf-items">'+fields+'</div>'+btn("＋ 增加 SKU","more"),"保存明细",(f,form)=>{
       if(has(r.id))return "已下推";
       let lines=[...form.querySelectorAll("#lf-items .lf-fields")].map((el,i)=>{
         const x=items[i]||{};
@@ -211,7 +228,7 @@
     const q=total(items,x=>x.qty??x.quantity);
     open(shipmentDisplayNo(r)+" · "+r.provider,note("客户单号 "+(r.customerOrderNo||"—")+"　总 Shipment ID "+(r.masterId||"—"))+
       table(["下单","送货代","启运","到港","海外仓到货","应付"],[tr([r.orderDate,r.warehouseDate,r.departureDate,r.portArrivalDate,r.overseasArrivalDate,money(r.costTotal)].map(v=>h(v||"—")))])+
-      table(["SKU","店铺","件数","单件分摊","分摊总额","已入库","实际送仓"],items.map(x=>tr([x.id?item(x):photo({...x,ticket:r.id})+h(x.sku),h(x.store||r.store),x.qty??x.quantity,money(q&&r.costTotal!=null?r.costTotal/q:null),money(q&&r.costTotal!=null?r.costTotal*(x.qty??x.quantity)/q:null),x.id?received(x):"—",x.id?sent(x):"—"])))+btn("编辑货件","edit",r.id,"plain"));
+      table(["SKU","店铺","件数","单件分摊","分摊总额","已入库","实际送仓"],items.map(x=>tr([x.id?item(x):photo({...x,ticket:r.id})+h(x.sku),h(x.store||r.store),x.qty??x.quantity,money(q&&r.costTotal!=null?r.costTotal/q:null),money(q&&r.costTotal!=null?r.costTotal*(x.qty??x.quantity)/q:null),x.id?received(x):"—",x.id?sent(x):"—"])))+btn("编辑货件","edit",r.id,"plain")+(r.overseasArrivalDate?btn("登记入库","ticket-receive",r.id):""));
   }
   function trace(l){
     const g=group(l);
@@ -402,6 +419,13 @@
       }
       case "orders":clear();window.navigateERP("ml-orders");open("本票下单明细",table(["店铺","SKU","数量","平台 Shipment ID"],db.lines.filter(x=>x.ticket===id).map(x=>tr([h(x.store),item(x),x.qty,h(x.ship)]))));break;
       case "line":editLine(l);break;
+      case "ticket-receive":{
+        const lines=db.lines.filter(x=>x.ticket===id&&received(x)<x.qty);
+        if(lines.length===1)receive(lines[0]);
+        else if(!has(id))push(r);
+        else open("登记入库 · "+shipmentDisplayNo(r),table(["SKU","待入库","操作"],lines.map(x=>tr([item(x),x.qty-received(x),receiving(x)])),"该票已全部入库。"));
+        break;
+      }
       case "receive":receive(l);break;
       case "trace":trace(l);break;
       case "send":eventEditor(l,d);break;

@@ -351,7 +351,7 @@ function renderAll() {
   renderTable("#priority-table", shipmentHeaders, priority);
   renderTable("#tracking-table", [{label:"选择",render:r=>'<input type="checkbox" class="flow-check" aria-label="选择货件" value="'+escapeHtml(r.id)+'">'}, ...shipmentHeaders].concat([
     { label: "备注", render: remarkCell },
-    { label: "操作", render: (r) => `<button class="danger-link-btn" type="button" data-delete-id="${r.id}" data-delete-no="${escapeHtml(shipmentDisplayNo(r))}">删除</button>` },
+    { label: "操作", render: (r) => (r.overseasArrivalDate?`<button type="button" data-flow="ticket-receive" data-key="${escapeHtml(r.id)}">登记入库</button>`:"")+`<button class="danger-link-btn" type="button" data-delete-id="${r.id}" data-delete-no="${escapeHtml(shipmentDisplayNo(r))}">删除</button>` },
   ]), rows);
   bindDeleteButtons();
   window.flow?.render();
@@ -488,6 +488,8 @@ function fillForm(row) {
     if (field) field.value = value ?? "";
   });
   form.elements.recordId.value = row.id;
+  $("#shipment-receive").dataset.key=row.id;
+  $("#shipment-receive").hidden=!row.overseasArrivalDate || !shopDirectory.active(row.store);
   form.elements.customerOrderNo.value = row.customerOrderNo
     ?? row.declarationItems?.map(item => item.orderNo).filter(Boolean).join("、") ?? "";
   if (row.declarationItems && row.volume != null) form.elements.volume.value = fmtNum(row.volume, 2);
@@ -505,6 +507,7 @@ function resetEditMode() {
   const form = $("#shipment-form");
   form.reset();
   form.elements.recordId.value = "";
+  $("#shipment-receive").hidden=true;
   form.elements.trackingNo.required = true;
   const trackingLabel = $("#tracking-no-label");
   if (trackingLabel) trackingLabel.textContent = "物流商单号 *";

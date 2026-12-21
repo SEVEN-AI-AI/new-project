@@ -15,3 +15,6 @@ html body dialog :is(input:not([type=checkbox],[type=radio],[type=file]),select)
 html body dialog button:not([class]),html body dialog .ghost-btn,.product-pager button {padding:7px 12px;color:#244267;border:1px solid #cbd8e8;background:#fff}
 html body dialog :is(button.primary-btn,button.lf-main,button[type=submit]:not(.ghost-btn)) {color:white;border:1px solid #2864d7;background:#2864d7;padding:8px 15px}
 html body dialog h3 {font-size:18px;color:#172b47}
+html body :is(.admin-page,.flow-page,.product-page,main) button:is([data-new],[data-edit],[data-toggle],[data-flow],.primary-btn,.ghost-btn,[id*="import"]) {border:1px solid #c6d7ec;border-radius:7px;padding:6px 11px;background:#f4f8ff;color:#244e85;font:inherit;line-height:1.35;cursor:pointer}
+html body :is(.admin-page,.product-page,main) button:is([data-new],.primary-btn) {background:#2864d7;color:white;border-color:#2864d7}
+html body button:is([data-edit],[data-toggle],[data-flow])+button {margin-inline-start:4px}
