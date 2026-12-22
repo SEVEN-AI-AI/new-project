@@ -535,7 +535,7 @@
     const view = query.get('view');
     if (!window.erpOpenShipment(query.get('createdShipment'), true) &&
         !window.erpOpenShipment(query.get('shipment')) &&
-        (Object.hasOwn(embeddedViews, view) || Object.hasOwn(logisticsTitles, view))) {
+        (Object.hasOwn(embeddedViews, view) || Object.hasOwn(logisticsTitles, view) || view === 'ad-detail')) {
       switchView(view);
     }
 

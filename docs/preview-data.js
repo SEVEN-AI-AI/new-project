@@ -100,14 +100,37 @@ window.previewData = (() => {
     return { date, start, end: date, axis, bars, details, summary: totals(details, []) };
   }
 
-  function adRecords(ads, query) {
-    const records = between(ads, query.get('start') || '', query.get('end') || '9999-12-31')
-      .map(row => ({ ...row, site: 'MX', product_sku: row.sku, orders: row.ad_sales,
-        sales: row.revenue, product_name: escape(row.product_name) }))
-      .sort((a, b) => b.date.localeCompare(a.date));
+  // Keep attribution separate from same-day paid sales. Aggregate each SKU once.
+  function adRecords(ads, orders, query) {
+    const groups = new Map();
+    const range = rows => between(rows, query.get('start') || '', query.get('end') || '9999-12-31');
+    const group = row => {
+      const key = orderKey(row);
+      if (!groups.has(key)) groups.set(key, {
+        date: row.date, site: 'MX', store: row.store, product_sku: row.sku,
+        product_name: row.product_name || '', impressions: 0, clicks: 0, spend: 0,
+        orders: 0, sales: 0, paidOrders: null, gmv: null
+      });
+      return groups.get(key);
+    };
+    for (const ad of range(ads)) {
+      const row = group(ad);
+      if (ad.note) row.note = ad.note;
+      for (const k of ['impressions', 'clicks', 'spend']) row[k] += Number(ad[k] || 0);
+      row.orders += Number(ad.ad_sales || 0);
+      row.sales += Number(ad.revenue || 0);
+    }
+    for (const order of range(orders)) {
+      if (query.get('sku') && query.get('sku') !== order.sku) continue;
+      const row = group(order);
+      row.paidOrders = (row.paidOrders || 0) + Number(order.orders || 0);
+      row.gmv = (row.gmv || 0) + Number(order.gmv || 0);
+    }
+    const records = [...groups.values()].sort((a,b) =>
+      b.date.localeCompare(a.date) || b.spend-a.spend || b.sales-a.sales || b.gmv-a.gmv);
     const summary = {};
-    for (const field of ['impressions', 'clicks', 'spend', 'orders', 'sales']) {
-      summary['total_' + field] = sum(records, field);
+    for (const field of ['impressions','clicks','spend','orders','sales','paidOrders','gmv']) {
+      summary['total_'+field] = sum(records, field);
     }
     return { records, summary };
   }
@@ -134,9 +157,9 @@ window.previewData = (() => {
       case '/ads': return ads;
       case '/ads/months': return unique([...data.extraMonths, ...ads.map(row => row.year_month)]);
       case '/ads/skus': return unique([...data.extraSkus, ...ads.map(row => row.sku)]);
-      case '/ad-records': return adRecords(ads, query);
-      case '/ad-records/skus': return unique(ads.map(row => row.sku));
-      case '/ad-records/stores': return unique(ads.map(row => row.store));
+      case '/ad-records': return adRecords(ads, orders, query);
+      case '/ad-records/skus': return unique([...ads,...orders].map(row => row.sku));
+      case '/ad-records/stores': return unique([...ads,...orders].map(row => row.store));
       case '/profit':
         return ads.filter(row => row.year_month === query.get('month')).map(row => {
           const quantity = row.organic_sales + row.ad_sales;
