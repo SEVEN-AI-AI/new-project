@@ -62,23 +62,28 @@ window.listing = (() => {
     for(const a of raw)if(!a.platformSku)a.platformSku=corrections.get(JSON.stringify([a.store,a.site,a.item_id]))||'';
     return {raw,products,map};
   }
-  async function daily(){
+  async function daily({includePending=false}={}){
     const {raw,products,map}=await source(),groups=new Map(),pending=new Set();
     for(const r of raw){
       if(!shopDirectory.active(r.store))continue;
       const p=products.get(map.get(key(r)));
-      if(!p||!r.platformSku){pending.add(r.platformSku||r.item_id);continue}
-      const id=JSON.stringify([r.store,r.site,r.date,p.sku]);
+      const paired=!!(p&&r.platformSku);
+      if(!paired){
+        pending.add(r.platformSku||r.item_id);
+        if(!includePending)continue;
+      }
+      const sku=paired?p.sku:(r.platformSku||r.item_id);
+      const id=JSON.stringify([r.store,r.site,r.date,paired,sku]);
       if(!groups.has(id))groups.set(id,{date:r.date,year_month:r.date.slice(0,7),site:r.site,store:r.store,
-        sku:p.sku,product_name:p.name||p.sku,impressions:0,clicks:0,spend:0,ad_orders:0,
-        organic_orders:0,ad_sales:0,organic_sales:0,revenue:0,organic_gmv:0,paired:true});
+        sku,product_name:paired?(p.name||p.sku):(r.title||r.item_id),impressions:0,clicks:0,spend:0,ad_orders:0,
+        organic_orders:0,ad_sales:0,organic_sales:0,revenue:0,organic_gmv:0,paired,missingSku:!r.platformSku});
       const d=groups.get(id),m=r.metrics;
       d.impressions+=m.prints;d.clicks+=m.clicks;d.spend+=m.cost;
       d.ad_orders+=m.advertising_items_quantity;d.organic_orders+=m.organic_items_quantity;
       d.ad_sales+=m.units_quantity??0;d.organic_sales+=m.organic_units_quantity??0;
       d.revenue+=m.total_amount;d.organic_gmv+=m.organic_units_amount;
     }
-    const message=pending.size?'还有 '+pending.size+' 个平台 SKU 或商品 ID 未配对，未计入报表。':'';
+    const message=pending.size?'还有 '+pending.size+' 个平台 SKU 或商品 ID 待配对，已展示在广告诊断，暂不计入每日盈利。':'';
     for(const el of document.querySelectorAll('.listing-warning')){
       el.hidden=!message;el.textContent=message+' 前往 LISTING 配对表 →';
     }
@@ -117,7 +122,7 @@ window.listing = (() => {
       <div class="product-actions"><input type="search" placeholder="搜索平台 SKU、商品 ID 或产品" id="listing-search">
       <select id="listing-status"><option value="">全部状态</option><option value="no">待配对</option><option value="yes">已配对</option></select>
       <span>已配对 ${list.filter(bound).length} / ${list.length}　·　原始广告 ${raw.length} 条</span></div>
-      <p class="ad-context">${products.size?'':'本浏览器产品表为空，请先新增或导入产品。'}同一店铺、站点的多个平台 SKU 可关联同一产品。未配对不参与核算，解绑保留原始记录并重新计算历史报表。</p>
+      <p class="ad-context">${products.size?'':'本浏览器产品表为空，请先新增或导入产品。'}同一店铺、站点的多个平台 SKU 可关联同一产品。未配对仅展示在广告诊断，解绑保留原始记录并重新计算历史报表。</p>
       <div class="table-wrap"><table><thead><tr><th>店铺 / 站点</th><th>平台 SKU</th><th>商品 ID</th><th>产品 SKU</th><th>产品名称</th><th>状态</th><th>操作</th></tr></thead><tbody></tbody></table></div></div>
       <dialog class="lf-dialog"></dialog>`;
     const el=s=>root.querySelector(s);
@@ -174,5 +179,5 @@ window.listing = (() => {
     el('#listing-add').onclick=()=>edit();
     el('tbody').onclick=e=>{if(e.target.dataset.link!=null)edit(list[e.target.dataset.link])};
   }
-  return {render,daily};
+  return {render,daily,ingest};
 })();

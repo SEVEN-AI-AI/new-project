@@ -1,13 +1,13 @@
 ﻿<!doctype html>
 <html lang="zh-CN">
-<head><script src="./shop-directory.js?v=inventory4"></script><link rel="stylesheet" href="./dialog-standard.css?v=listing2">
+<head><script src="./shop-directory.js?v=inventory4"></script><link rel="stylesheet" href="./dialog-standard.css?v=ad-day3">
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>美客多ERP系统</title>
   <link rel="stylesheet" href="./styles.css?v=preview-4195191" />
   <link rel="stylesheet" href="./erp.css?v=preview-4195191" />
   <link rel="stylesheet" href="./preview.css" />
-  <script src="./preview-data.js?v=listing2"></script>
+  <script src="./preview-data.js?v=ad-day3"></script>
 <link rel="stylesheet" href="./logistics-flow.css?v=1217a">
 <link rel="stylesheet" href="./profit.css?v=cost-v1">
   <link rel="stylesheet" href="./ui.css?v=layout1">
@@ -362,6 +362,8 @@
                 <input id="adr-filter-start" type="date" aria-label="开始日期" />
                 <input id="adr-filter-end" type="date" aria-label="结束日期" />
                 <button class="ghost-btn" id="adr-reset-filter" type="button">重置</button>
+                <button type="button" id="adr-import" class="ghost-btn">导入广告快照</button>
+                <input id="adr-file" type="file" accept=".json" hidden>
                 <span id="adr-record-count" style="color:var(--muted);margin-left:auto;font-size:13px"></span>
               </div>
               <div class="table-wrap detail-table-wrap">
@@ -459,8 +461,8 @@
   <!-- 统一适配层 -->
   <script src="./logistics-flow.js?v=inventory4"></script>
   <script src="./profit.js?v=inventory4"></script>
-  <script src="./listing.js?v=listing2"></script>
-  <script src="./erp.js?v=listing2"></script>
+  <script src="./listing.js?v=ad-day3"></script>
+  <script src="./erp.js?v=ad-day3"></script>
   <!-- 单品广告诊断（ad_records）独立渲染 -->
   <script>
   (function() {
@@ -529,7 +531,7 @@
       if(!tbody) return;
       if(countEl) countEl.textContent = records.length + ' 条记录';
       if(!records.length) {
-        tbody.innerHTML = '<tr><td colspan="15" style="text-align:center;color:var(--muted);padding:32px">暂无数据</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="15" style="text-align:center;color:var(--muted);padding:32px">当前筛选没有记录。可重置筛选，或导入本机保存的广告快照。</td></tr>';
         return;
       }
       tbody.innerHTML = records.map(function(r) {
@@ -540,8 +542,8 @@
         var sales = parseFloat(r.sales)||0;
         const cells = [
           '<td>'+previewData.escape(r.date)+'</td>', '<td>'+previewData.escape(r.site)+'</td>',
-          '<td>'+previewData.escape(r.store)+'</td>', '<td class="ad-sku"><b>'+previewData.escape(r.product_sku)+'</b></td>',
-          '<td class="ad-name">'+previewData.escape(r.product_name)+'</td>',
+          '<td>'+previewData.escape(r.store)+'</td>', '<td class="ad-sku"><b>'+previewData.escape(r.product_sku)+'</b>'+(r.paired===false?'<small class="pending-sku">'+(r.missingSku?'商品 ID · 缺 SKU':'平台 SKU · 待配对')+'</small>':'')+'</td>',
+          '<td class="ad-name"><span>'+previewData.escape(r.product_name)+'</span></td>',
           '<td>'+fmtInt(imp)+'</td>', '<td>'+fmtInt(clk)+'</td>',
           '<td>'+ratio(clk,imp)+'</td>', '<td>'+(clk?fmt(spend/clk,3):'—')+'</td>',
           '<td>'+fmt(spend)+'</td>',
@@ -567,6 +569,9 @@
       previewData.request(url).then(function(r){ return r.json(); }).then(function(res){
         if(res.error) throw Error(res.error);
         renderKpis(res.summary || {});
+        const rows=res.records||[];
+        const pendingCount=rows.filter(r=>r.paired===false).length;
+        if(pendingCount)document.getElementById('ad-context').textContent+=' 含 '+pendingCount+' 条待配对记录。';
         renderTable(res.records || []);
       }).catch(function(e){
         console.error('[ad-records] 加载失败:', e);
@@ -627,9 +632,26 @@
     }
 
     // 暴露全局加载函数（供 erp.js 切换视图时调用）
+    const snapshotFile=document.getElementById('adr-file');
+    document.getElementById('adr-import').onclick=()=>snapshotFile.click();
+    snapshotFile.onchange=async()=>{
+      try {
+        const file=snapshotFile.files[0];
+        if(!file)return;
+        const batch=JSON.parse(await file.text());
+        await listing.ingest(batch);
+        fStore.value=fSku.value='';
+        fStart.value=fEnd.value=batch.date;
+        loadFilters();
+        loadData();
+      } catch(e){ alert('导入失败：'+e.message); }
+      finally {snapshotFile.value=''}
+    };
     bindFilters();
     window.loadAdRecords = function() {
-      fStore.value = fSku.value = fStart.value = fEnd.value = '';
+      fStore.value = fSku.value = '';
+      const day=new URLSearchParams(location.search).get('day')||'';
+      fStart.value=fEnd.value=day;
       loadFilters();
       loadData();
     };

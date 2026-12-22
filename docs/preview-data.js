@@ -126,7 +126,17 @@ window.previewData = (() => {
     const orders = data.orders.filter(byStore);
     const merged=new Map(data.ads.map(a=>[orderKey(a),a]));
     if(window.listing && (path.startsWith('/ad')||path==='/profit')){
-      for(const row of await listing.daily())merged.set(orderKey(row),row);
+      const diagnostics=path.startsWith('/ad-records');
+      const rows=await listing.daily({includePending:diagnostics});
+      for(const row of rows){
+        const id=orderKey(row);
+        // A platform SKU and a matched product SKU can have the same text.
+        if(!row.paired && merged.get(id)?.paired)merged.set('pending:'+id,row);
+        else {
+          if(row.paired && merged.get(id)?.paired===false)merged.set('pending:'+id,merged.get(id));
+          merged.set(id,row);
+        }
+      }
     }
     const ads = [...merged.values()].filter(row => byStore(row) && (!sku || row.sku === sku));
     switch (path) {
