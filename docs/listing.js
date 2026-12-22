@@ -62,8 +62,21 @@ window.listing = (() => {
     for(const a of raw)if(!a.platformSku)a.platformSku=corrections.get(JSON.stringify([a.store,a.site,a.item_id]))||'';
     return {raw,products,map};
   }
+  let photos=new Map();
+  function photoCell(row){
+    const blob=row.paired && photos.get(row.product_sku);
+    if(!(blob instanceof Blob))return '<td>—</td>';
+    const url=URL.createObjectURL(blob);
+    return '<td><img width="44" height="44" style="object-fit:contain;border-radius:6px" alt="SKU 图片" src="'+url+'"></td>';
+  }
+  document.addEventListener('load',release,true);
+  document.addEventListener('error',release,true);
+  function release(e){
+    if(e.target.matches?.('#ad-records-table img[src^="blob:"]'))URL.revokeObjectURL(e.target.src);
+  }
   async function daily({includePending=false}={}){
     const {raw,products,map}=await source(),groups=new Map(),pending=new Set();
+    photos=new Map([...products].map(([sku,p])=>[sku,p.image]));
     for(const r of raw){
       if(!shopDirectory.active(r.store))continue;
       const p=products.get(map.get(key(r)));
@@ -183,5 +196,5 @@ window.listing = (() => {
     el('#listing-add').onclick=()=>edit();
     el('tbody').onclick=e=>{if(e.target.dataset.link!=null)edit(list[e.target.dataset.link])};
   }
-  return {render,daily,ingest};
+  return {render,daily,ingest,photoCell};
 })();

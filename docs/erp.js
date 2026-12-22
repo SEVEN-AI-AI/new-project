@@ -34,7 +34,6 @@
     'ad-dashboard': '店铺经营总览',
     'ad-profit': '每日盈利表',
     'ad-detail': '单品广告诊断',
-    'ad-manage': '数据导入',
   };
 
   const logisticsEyebrows = {listing:'基础数据', profit: '经营',
@@ -56,7 +55,6 @@
     products: '产品表',
     'store-overview': '整体店铺数据',
     'store-orders': '订单明细',
-    'store-import': '订单明细导入',
   };
 
   const embeddedPages = new Map();
@@ -290,7 +288,7 @@
       document.head.appendChild(cssLink);
 
       // 2. 动态加载广告JS（做 $ 函数隔离）
-      const resp = await fetch('./ad-system.js?v=listing2', { cache: 'no-store' });
+      const resp = await fetch('./ad-system.js?v=split2', { cache: 'no-store' });
       if (!resp.ok) throw new Error('加载广告JS失败');
       let code = await resp.text();
 
@@ -378,33 +376,6 @@
   /* ═══════════════════════════════════════════════════════
      文件选择器
      ═══════════════════════════════════════════════════════ */
-  function initFilePicker() {
-    const browseBtn = $('#btn-browse');
-    const fileInput = $('#import-file');
-    const pathInput = $('#import-path');
-
-    if (!browseBtn || !fileInput || !pathInput) return;
-
-    browseBtn.addEventListener('click', () => fileInput.click());
-
-    fileInput.addEventListener('change', () => {
-      if (fileInput.files.length > 0) {
-        const file = fileInput.files[0];
-        const fullPath = file.path || file.name;
-        if (fullPath.includes(':') || fullPath.includes('/')) {
-          pathInput.value = fullPath;
-        } else {
-          const dir = pathInput.value.trim();
-          if (dir && (dir.endsWith('\\') || dir.endsWith('/'))) {
-            pathInput.value = dir + file.name;
-          } else {
-            pathInput.value = file.name;
-          }
-        }
-        showToast(`已选择: ${pathInput.value}`, 'success');
-      }
-    });
-  }
 
   /* ═══════════════════════════════════════════════════════
      刷新按钮
@@ -492,7 +463,6 @@
     });
 
     // 初始化文件选择器
-    initFilePicker();
 
     // 初始化刷新按钮
     initRefreshBtn();

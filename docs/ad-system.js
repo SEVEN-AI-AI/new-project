@@ -315,7 +315,6 @@ const App = {
     'ad-profit': '每日盈利表',
     'ad-detail': '单品广告诊断',
     'ad-weekly': '周报分析',
-    'ad-manage': '数据管理',
   },
 
   async init() {
@@ -538,7 +537,6 @@ const App = {
       case 'ad-profit': Profit.render(); break;
       case 'ad-detail': window.loadAdRecords(); break;
       case 'ad-weekly': Weekly.render(); break;
-      case 'ad-manage': DataManager.render(); break;
     }
   }
 };
@@ -798,7 +796,7 @@ const Profit = {
     const container = $('#profit-chart');
     if (!container) return;
     if (!this.rows.length) {
-      container.innerHTML = '<p style="color:var(--muted);text-align:center;padding:44px">暂无盈利数据。请先导入该型号的广告数据。</p>';
+      container.innerHTML = '<p style="color:var(--muted);text-align:center;padding:44px">暂无盈利数据。请核对日期及 SKU 配对。</p>';
       return;
     }
 
@@ -832,7 +830,7 @@ const Profit = {
     const container = $('#profit-chart');
     if (!container) return;
     if (!this.rows.length) {
-      container.innerHTML = '<p style="color:var(--muted);text-align:center;padding:44px">暂无盈利数据。请先导入该型号的广告数据。</p>';
+      container.innerHTML = '<p style="color:var(--muted);text-align:center;padding:44px">暂无盈利数据。请核对日期及 SKU 配对。</p>';
       return;
     }
 
@@ -950,14 +948,14 @@ const Detail = {
           } catch (e) {
             showToast('保存失败', 'error');
           }
-          DataManager.renderTable();
+          Detail.renderTable();
         };
         input.addEventListener('blur', save);
         input.addEventListener('keydown', e => {
           if (e.key === 'Enter' && !isText) { e.preventDefault(); input.blur(); }
           if (e.key === 'Escape') {
             input.removeEventListener('blur', save);
-            DataManager.renderTable();
+            Detail.renderTable();
           }
         });
       });
@@ -1088,106 +1086,6 @@ const Weekly = {
   }
 };
 
-const DataManager = {
-  render() {
-    renderSkuTabs('manage-sku-tabs', this, true);
-    renderMonthTabs('manage-month-tabs', this, true);
-    this.renderSelects();
-    $('#export-month').value = $('#calc-month').value = App.state.currentMonth;
-    this.renderTable();
-    this.bindActions();
-  },
-
-  renderSelects() {
-    const exportSel = $('#export-month');
-    if (exportSel) exportSel.innerHTML = App.state.months.map(m => `<option value="${m}">${Utils.fmtMonth(m)}</option>`).join('');
-    const calcSel = $('#calc-month');
-    if (calcSel) calcSel.innerHTML = App.state.months.map(m => `<option value="${m}">${Utils.fmtMonth(m)}</option>`).join('');
-  },
-
-  renderTable() {
-    const data = App.getFilteredData(App.state.currentSku, App.state.currentMonth)
-      .sort((a, b) => a.date.localeCompare(b.date));
-    const count = $('#data-count');
-    if (count) count.textContent = `共 ${data.length} 条记录`;
-    const table = $('#manage-table');
-    if (!table) return;
-    table.innerHTML = `
-      ${renderTableHead(detailColumns)}
-      <tbody>${data.map(r => Detail.renderRow(r)).join('')}</tbody>`;
-    Detail.bindEditing(table);
-  },
-
-  bindActions() {
-    const importBtn = $('#btn-import');
-    if (importBtn && importBtn.dataset.bound !== '1') {
-      importBtn.dataset.bound = '1';
-      importBtn.addEventListener('click', async () => {
-        const fileInput = $('#import-file');
-        const file = fileInput?.files?.[0];
-        const path = $('#import-path')?.value.trim();
-        if (!file && !path) { showToast('请点击浏览选择 Excel 文件', 'error'); return; }
-        importBtn.textContent = '导入中...';
-        importBtn.disabled = true;
-        try {
-          let res;
-          if (file) {
-            const formData = new FormData();
-            formData.append('file', file);
-            res = await apiPostForm('/sync/excel-file', formData);
-          } else {
-            res = await apiPost('/sync/excel', { path });
-          }
-          if (res.error) { showToast(res.error, 'error'); return; }
-          showToast(`导入成功：${res.file}，${res.records} 条记录`, 'success');
-          if (fileInput) fileInput.value = '';
-          $('#import-path').value = '';
-          App.state.currentSku = res.sku;
-          App.syncGlobalMonth(res.month);
-          App.syncGlobalSkuSelection([res.sku]);
-          App.state.currentStore = '';
-          await App.loadMetadata();
-          await App.loadAllData();
-          this.render();
-        } catch (e) {
-          showToast('导入失败: ' + (e.message || '未知错误'), 'error');
-        } finally {
-          importBtn.textContent = '导入数据';
-          importBtn.disabled = false;
-        }
-      });
-    }
-
-    const exportBtn = $('#btn-export');
-    if (exportBtn && exportBtn.dataset.bound !== '1') {
-      exportBtn.dataset.bound = '1';
-      exportBtn.addEventListener('click', () => {
-        const month = $('#export-month')?.value || '';
-        previewData.exportAds(month);
-        showToast('正在导出...', 'success');
-      });
-    }
-
-    const calcBtn = $('#btn-calc');
-    if (calcBtn && calcBtn.dataset.bound !== '1') {
-      calcBtn.dataset.bound = '1';
-      calcBtn.addEventListener('click', async () => {
-        const month = $('#calc-month')?.value || '';
-        calcBtn.textContent = '计算中...';
-        calcBtn.disabled = true;
-        try {
-          await apiPost('/weekly/calculate', { month });
-          showToast(`已重算 ${Utils.fmtMonth(month)} 周汇总`, 'success');
-        } catch (e) {
-          showToast('计算失败', 'error');
-        } finally {
-          calcBtn.textContent = '重新计算';
-          calcBtn.disabled = false;
-        }
-      });
-    }
-  }
-};
 /* ═══════════════════════════════════════════════════════
    启动
    ═══════════════════════════════════════════════════════ */

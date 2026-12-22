@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><script src="./shop-directory.js?v=flow3"></script><link rel="stylesheet" href="./dialog-standard.css?v=flow3">
+<head><script src="./shop-directory.js?v=split2"></script><link rel="stylesheet" href="./dialog-standard.css?v=split2">
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>店铺管理 · 美客多ERP</title>
@@ -8,11 +8,11 @@
   <link rel="stylesheet" href="./ad-system.css?v=preview-2e07131" />
   <link rel="stylesheet" href="./store.css?v=preview-2e07131" />
   <link rel="stylesheet" href="./preview.css" />
-  <script src="./preview-data.js?v=flow3"></script>
+  <script src="./preview-data.js?v=split2"></script>
   <link rel="stylesheet" href="./ui.css?v=layout1">
 <script src="./reset-preview.js"></script></head>
 <body class="ad-module store-module">
-  <aside class="erp-preview-banner"><strong>ERP 测试版</strong><span>导入和修改仅保存在当前浏览器。</span></aside>
+  <aside class="erp-preview-banner"><strong>ERP 测试版</strong><span>订单时间按墨西哥城显示。</span></aside>
   <div class="shell">
     <header class="app-header">
       <div class="header-right">
@@ -25,7 +25,7 @@
       <aside class="sidebar">
         <div class="brand">
           <div class="brand-mark">S</div>
-          <div><h1>店铺管理</h1><p>经营总览 &middot; 订单明细 &middot; 数据导入</p></div>
+          <div><h1>店铺管理</h1><p>经营总览 &middot; 订单明细</p></div>
         </div>
         <nav class="nav">
           <button class="nav-btn store-nav-btn active" data-view="store-overview">
@@ -33,9 +33,6 @@
           </button>
           <button class="nav-btn store-nav-btn" data-view="store-orders">
             <span class="nav-icon">&#128203;</span> 订单明细
-          </button>
-          <button class="nav-btn store-nav-btn" data-view="store-import">
-            <span class="nav-icon">&#128229;</span> 订单明细导入
           </button>
         </nav>
         <div class="sidebar-footer">
@@ -133,56 +130,8 @@
             <div class="panel-head"><h3>每日订单明细</h3><span id="detail-count">--</span></div>
             <div class="table-wrap dash-table-wrap">
               <table class="dash-table">
-                <thead><tr><th>日期</th><th>SKU</th><th>商品名称</th><th>店铺</th><th class="num">订单数</th><th class="num">GMV ($)</th><th class="num">客单价</th></tr></thead>
-                <tbody id="order-detail-tbody"><tr><td colspan="7" class="empty-cell">加载中...</td></tr></tbody>
-              </table>
-            </div>
-          </section>
-        </section>
-
-        <!-- ═══ 视图3：订单明细导入 ═══ -->
-        <section id="store-import" class="view">
-          <section class="panel">
-            <div class="panel-head"><h3>导入订单报表</h3><span>支持销售报表 .xlsx 或 CSV 模板</span></div>
-            <div class="import-grid">
-              <div class="import-card">
-                <h4>① 下载模板</h4>
-                <p>按模板填写：日期、SKU、商品标题、销量、产品收入(USD)、订单号</p>
-                <button class="ghost-btn" type="button" id="btn-template">下载 CSV 模板</button>
-              </div>
-              <div class="import-card">
-                <h4>② 上传报表</h4>
-                <p>先选归属店铺，再上传后台「销售额」xlsx，自动识别表头并按日期+SKU 汇总</p>
-                <label class="import-store-row" for="import-store">
-                  <span>归属店铺</span>
-                  <select id="import-store"><option value="">跨境1店</option></select>
-                </label>
-                <input type="file" id="store-import-file" accept=".xlsx,.xlsm,.csv" hidden />
-                <button class="primary-btn" type="button" id="store-import-button">选择文件并导入</button>
-              </div>
-              <div class="import-card">
-                <h4>③ 演示数据</h4>
-                <p>用已有广告出单记录生成演示数据，可随时清除</p>
-                <div class="import-actions">
-                  <button class="ghost-btn" type="button" id="btn-demo">生成演示数据</button>
-                  <button class="ghost-btn danger" type="button" id="btn-clear-demo">清除演示数据</button>
-                </div>
-              </div>
-            </div>
-            <div class="import-log" id="import-log"></div>
-          </section>
-
-          <section class="panel">
-            <div class="panel-head"><h3>已导入数据概览</h3><span id="data-overview">--</span></div>
-            <div class="kpi-grid dash-kpi-grid compact" id="data-kpis"></div>
-          </section>
-
-          <section class="panel">
-            <div class="panel-head"><h3>导入历史</h3><span>最近 50 批次</span></div>
-            <div class="table-wrap dash-table-wrap">
-              <table class="dash-table">
-                <thead><tr><th class="num">ID</th><th>导入时间</th><th>文件名</th><th class="num">记录数</th><th>日期范围</th><th>状态</th><th>备注</th></tr></thead>
-                <tbody id="import-history-tbody"><tr><td colspan="7" class="empty-cell">加载中...</td></tr></tbody>
+                <thead><tr><th>下单时间（墨西哥城）</th><th>订单号</th><th>状态</th><th>SKU</th><th>商品名称</th><th>店铺</th><th class="num">件数</th><th class="num">GMV ($)</th><th class="num">单价</th></tr></thead>
+                <tbody id="order-detail-tbody"><tr><td colspan="9" class="empty-cell">加载中...</td></tr></tbody>
               </table>
             </div>
           </section>
@@ -192,6 +141,6 @@
   </div>
 
   <div id="store-toast" class="toast hidden"></div>
-  <script src="./store.js?v=flow3"></script>
+  <script src="./store.js?v=split2"></script>
 </body>
 </html>

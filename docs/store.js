@@ -13,7 +13,6 @@
   var titles = {
     'store-overview': '整体店铺数据',
     'store-orders': '订单明细',
-    'store-import': '订单明细导入',
   };
 
   var embedded = document.getElementById('erp-store');
@@ -67,7 +66,6 @@
       state.loaded[viewId] = true;
       if (viewId === 'store-overview') loadOverview();
       else if (viewId === 'store-orders') loadOrders();
-      else if (viewId === 'store-import') { loadImportMeta(); loadHistory(); }
     }
   }
 
@@ -101,19 +99,8 @@
         os.value = state.store;
       }
       var od = $('#order-date');
-      if (od && !state.orderDate) state.orderDate = m.latest_date || new Date().toISOString().slice(0, 10);
+      if (od && !state.orderDate) state.orderDate = (m.dates.includes(new URLSearchParams(location.search).get("day")) && new URLSearchParams(location.search).get("day")) || m.latest_date || new Date().toISOString().slice(0, 10);
       if (od) od.value = state.orderDate;
-      // 导入页：归属店铺（默认跨境1店）
-      var ims = $('#import-store');
-      if (ims) {
-        var stores = (m.stores || []).slice();
-        if (stores.indexOf('跨境1店') < 0) stores.unshift('跨境1店');
-        var keep = ims.value || '跨境1店';
-        ims.innerHTML = stores.map(function (x) {
-          return '<option value="' + esc(x) + '">' + esc(x) + '</option>';
-        }).join('');
-        ims.value = keep;
-      }
       return m;
     });
   }
@@ -157,7 +144,7 @@
   function renderOverviewChart(d) {
     var pts = d.daily || [];
     var box = $('#overview-chart');
-    if (!pts.length) { box.innerHTML = '<div class="empty-cell">暂无数据，请先在「订单明细导入」上传报表</div>'; return; }
+    if (!pts.length) { box.innerHTML = '<div class="empty-cell">暂无数据，请核对筛选日期和店铺</div>'; return; }
     var W = 1000, H = 260, padL = 55, padR = 20, padT = 20, padB = 45;
     var iw = W - padL - padR, ih = H - padT - padB;
     var maxV = Math.max.apply(null, pts.map(function (p) { return Math.max(p.gmv || 0, p.ad_spend || 0); }).concat([1]));
@@ -211,12 +198,12 @@
       }
       // 底部明细表
       var rows = d.details || [];
-      $('#detail-count').textContent = fmtNum(rows.length) + ' 条记录';
+      $('#detail-count').textContent = fmtNum(rows.length) + ' 条记录 · 已取消订单不计入汇总';
       var box = $('#order-detail-tbody');
-      if (!rows.length) { box.innerHTML = '<tr><td colspan="7" class="empty-cell">暂无数据</td></tr>'; return; }
+      if (!rows.length) { box.innerHTML = '<tr><td colspan="9" class="empty-cell">暂无数据</td></tr>'; return; }
       box.innerHTML = rows.map(function (r) {
-        var o = parseInt(r.orders) || 0, g = parseFloat(r.gmv) || 0;
-        return '<tr><td>' + esc(r.date) + '</td><td class="sku-cell">' + esc(r.sku) + '</td>' +
+        var o = parseInt(r.quantity ?? r.orders) || 0, g = parseFloat(r.gmv) || 0;
+        return '<tr><td>' + esc(r.date+' '+(r.time||'')) + '</td><td>'+esc(r.orderId||'—')+'</td><td>'+esc(({paid:'已付款',cancelled:'已取消'})[r.status]||r.status||'—')+'</td><td class="sku-cell">' + esc(r.sku) + '</td>' +
           '<td class="title-cell" title="' + esc(r.product_name) + '">' + esc(r.product_name) + '</td>' +
           '<td>' + esc(r.store) + '</td><td class="num">' + fmtNum(o) + '</td><td class="num">' + fmtMoney(g) + '</td>' +
           '<td class="num">' + (o > 0 ? fmtMoney(g / o) : '--') + '</td></tr>';
@@ -228,7 +215,7 @@
     var bars = d.bars || [];
     var metric = ($('#order-metric') || {}).value || 'orders';
     var box = $('#order-chart');
-    if (!bars.length) { box.innerHTML = '<div class="empty-cell">暂无订单数据，请先在「订单明细导入」上传报表</div>'; return; }
+    if (!bars.length) { box.innerHTML = '<div class="empty-cell">暂无订单数据，请核对筛选日期和店铺</div>'; return; }
     var W = 1200, H = 320, padL = 62, padR = 24, padT = 26, padB = 78;
     var iw = W - padL - padR, ih = H - padT - padB;
     var maxV = Math.max.apply(null, bars.map(function (p) { return Number(p[metric]) || 0; }).concat([1]));
@@ -277,39 +264,13 @@
     box.innerHTML = '<table class="dash-table"><thead>' + head + '</thead><tbody>' + rows + '</tbody></table>';
   }
 
-  // ── 模块3：导入 ──
-  function loadImportMeta() {
-    return loadMeta().then(function (m) {
-      var ds = m.dates || [];
-      $('#data-overview').textContent = ds.length ? (ds[ds.length - 1] + ' ~ ' + ds[0]) : '暂无数据';
-      $('#data-kpis').innerHTML = [
-        { l: '已导入天数', v: fmtNum(ds.length) },
-        { l: 'SKU 数', v: fmtNum((m.skus || []).length) },
-        { l: '店铺数', v: fmtNum((m.stores || []).length) },
-        { l: '最新数据日期', v: m.latest_date || '--' },
-      ].map(function (it) { return '<div class="kpi"><div class="kpi-copy"><span>' + it.l + '</span><strong>' + it.v + '</strong></div></div>'; }).join('');
-      return m;
-    });
-  }
-  function loadHistory() {
-    fetchJson(API + '/imports').then(function (rows) {
-      var box = $('#import-history-tbody');
-      if (!rows.length) { box.innerHTML = '<tr><td colspan="7" class="empty-cell">暂无导入记录</td></tr>'; return; }
-      box.innerHTML = rows.map(function (r) {
-        return '<tr><td class="num">' + r.id + '</td><td>' + esc(r.import_time) + '</td><td>' + esc(r.source_file) + '</td>' +
-          '<td class="num">' + fmtNum(r.record_count) + '</td><td>' + esc(r.date_from) + ' ~ ' + esc(r.date_to) + '</td>' +
-          '<td>' + esc(r.status) + '</td><td class="title-cell">' + esc(r.note) + '</td></tr>';
-      }).join('');
-    }).catch(function (e) { toast('加载历史失败：' + e.message, true); });
-  }
-
+  // 刷新当前页面
   function refreshAll() {
     loadMeta().then(function () {
       state.loaded = {};
       state.loaded[state.currentView] = true;
       if (state.currentView === 'store-overview') loadOverview();
       else if (state.currentView === 'store-orders') loadOrders();
-      else if (state.currentView === 'store-import') { loadImportMeta(); loadHistory(); }
     });
   }
 
@@ -375,43 +336,6 @@
     on('#order-chart', 'mouseleave', function () { tip.classList.add('hidden'); });
     on('#dash-refresh', 'click', function () { refreshAll(); toast('已刷新'); });
 
-    var fileInput = $('#store-import-file');
-    on('#store-import-button', 'click', function () { if (fileInput) fileInput.click(); });
-    on('#store-import-file', 'change', function () {
-      var f = fileInput.files && fileInput.files[0]; if (!f) return;
-      var fd = new FormData(); fd.append('file', f);
-      var impStore = ($('#import-store') || {}).value || '';
-      if (impStore) fd.append('store', impStore);
-      var log = $('#import-log');
-      log.innerHTML = '<div>正在解析 ' + esc(f.name) + ' ...</div>';
-      previewData.request(API + '/import-file', { method: 'POST', body: fd }).then(function (r) { return r.json(); }).then(function (res) {
-        if (!res.ok) { log.innerHTML = '<div class="log-err">导入失败：' + esc(res.error) + '</div>'; toast('导入失败：' + res.error, true); return; }
-        log.innerHTML = '<div class="log-ok">✓ 导入成功：' + esc(f.name) + ' · 店铺 ' + esc(impStore || '跨境1店') + ' · 明细 ' + res.detail_rows + ' 行 → SKU 汇总 ' + res.imported + ' 条 · 日期 ' + res.date_from + ' ~ ' + res.date_to + '</div>' +
-          '<div>最新日汇总：' + fmtNum(res.summary.orders) + ' 单 / ' + fmtMoney(res.summary.gmv) + ' / ' + fmtNum(res.summary.skus) + ' 个SKU</div>';
-        toast('导入成功，已自动汇总');
-        loadImportMeta(); loadHistory(); state.loaded = {};
-      }).catch(function (e) { log.innerHTML = '<div class="log-err">请求失败：' + esc(e.message) + '</div>'; toast('请求失败', true); });
-      fileInput.value = '';
-    });
-    on('#btn-template', 'click', function () {
-      var csv = '\uFEFF日期,SKU,商品标题,销量,产品收入(USD),订单号\n' +
-        previewData.today + ',TEST-A,桌面收纳盒,2,38.00,TEST-001\n';
-      var blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-      var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = '订单导入模板.csv'; a.click();
-      URL.revokeObjectURL(a.href);
-    });
-    on('#btn-demo', 'click', function () {
-      previewData.request(API + '/demo', { method: 'POST' }).then(function (r) { return r.json(); }).then(function (res) {
-        toast(res.ok ? ('已生成 ' + res.count + ' 条演示数据') : '生成失败', !res.ok);
-        if (res.ok) { loadImportMeta(); loadHistory(); state.loaded = {}; }
-      });
-    });
-    on('#btn-clear-demo', 'click', function () {
-      if (!confirm('确定清除所有演示数据？导入的真实数据不会受影响。')) return;
-      previewData.request(API + '/orders?source=demo', { method: 'DELETE' }).then(function (r) { return r.json(); }).then(function (res) {
-        toast('已清除 ' + res.deleted + ' 条演示数据'); loadImportMeta(); loadHistory(); state.loaded = {};
-      });
-    });
   }
 
   function init() {
