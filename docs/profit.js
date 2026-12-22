@@ -14,7 +14,7 @@ const stores=()=>[...new Set([...shopDirectory.names(),...data.stores.map(s=>s.i
 function read(){
  rev=localStorage.getItem(key);
  data=rev?JSON.parse(rev):{stores:[],rows:[]};
- shop=[shop,data.shop,...stores(),"本土3店"].find(v=>v&&shopDirectory.active(v))||"";
+ shop=[shop,location.hostname==="127.0.0.1"?"跨境1店":null,data.shop,...stores(),"跨境1店"].find(v=>v&&shopDirectory.active(v))||"";
 }
 const config=()=>data.stores.find(x=>x.id===shop);
 function ensure(){
@@ -23,6 +23,7 @@ function ensure(){
 }
 function persist(){
  if(localStorage.getItem(key)!==rev)throw Error("其他窗口已更新，请刷新后重试。");
+ rememberPrices(rev?JSON.parse(rev):{rows:[]});
  data.shop=shop;const s=JSON.stringify(data);localStorage.setItem(key,s);rev=s;
 }
 function calc(r){
@@ -30,29 +31,67 @@ function calc(r){
  const fee=k=>p*r[k]/100;
  const before=p-cost-r.last-r.fixed-["refund","commission","rfc","tax","storage"].reduce((n,k)=>n+fee(k),0);
  const gain=before-fee("ads")-fee("discount");
- return {gain,profit:gain/r.cny,margin:gain/p,roi:cost?gain/cost:null,before,acos:before/p,dollar:p*r.usd,units:[r.local,r.cross1,r.cross2].includes(null)?"待核对":r.local+r.cross1+r.cross2,fee};
+ return {gain,usdGain:gain*r.usd,profit:gain/r.cny,margin:gain/p,roi:cost?gain/cost:null,before,acos:before/p,dollar:p*r.usd,units:[r.local,r.cross1,r.cross2].includes(null)?"待核对":r.local+r.cross1+r.cross2,fee};
 }
 const btn=(title,a,id="",cls="plain")=>`<button type="button" data-pr="${a}" data-id="${h(id)}" class="lf-${cls}">${h(title)}</button>`;
 const opts=(xs,v)=>xs.map(x=>`<option ${x===v?"selected":""} value="${h(x)}">${h(x)}</option>`).join("");
 const flag=g=>g<0?"loss":"win";
+// Capture changes by Mexico City business day. Older days use the earliest known plan.
+function priceIndex(rows){
+ const map=new Map();
+ for(const r of rows){
+   if(shopDirectory.identity(r.shop)!==shopDirectory.identity('跨境1店'))continue;
+   const k=r.sku;
+   if(!map.has(k))map.set(k,[]);
+   if(!r.paused)map.get(k).push(r);
+ }
+ return new Map([...map].map(([sku,plans])=>{
+   const r=plans.length===1?plans[0]:null;
+   if(!r)return [sku,{reason:plans.length?'多个启用方案，请保留一个':'已暂停'}];
+   const c=calc(r);
+   const unit=c.gain*r.usd;
+   return [sku,Number.isFinite(unit)&&r.usd>0?{unit}:{reason:'请核对成本与汇率'}];
+ }));
+}
+function rememberPrices(previous){
+ const old=priceIndex(previous.rows),next=priceIndex(data.rows);
+ const history=new Map(data.dailyPrices||[]);
+ const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Mexico_City'}).format(new Date());
+ for(const sku of new Set([...old.keys(),...next.keys()])){
+   const a=old.get(sku),b=next.get(sku)||{reason:'待定价'};
+   if(JSON.stringify(a)===JSON.stringify(b))continue;
+   const entries=history.get(sku)||[['',a||b]];
+   history.set(sku,[...entries.filter(([date])=>date!==day),[day,b]]);
+ }
+ data.dailyPrices=[...history];
+}
+window.dailyPriceLookup=()=>{
+ const source=JSON.parse(localStorage.getItem(key)||'{"rows":[]}');
+ const current=priceIndex(source.rows),history=new Map(source.dailyPrices||[]);
+ return (store,sku,date)=>{
+   if(shopDirectory.identity(store)!==shopDirectory.identity('跨境1店'))return {reason:'未接入'};
+   const hit=history.get(sku)?.filter(([d])=>d<=date).at(-1);
+   return hit?.[1]||current.get(sku)||{reason:'待定价'};
+ };
+};
 function metrics(r){
  const c=calc(r);
- return `<div class="pr-results">${[["毛利润 MXN",fmt(c.gain,3)],["毛利润 RMB",fmt(c.profit)],["利润率",percent(c.margin)],["平衡 ACOS",percent(c.acos)],["回报率",percent(c.roi)],["不含广告 MXN",fmt(c.before)],["售价 USD",fmt(c.dollar)],["总数量",c.units]].map(([t,v])=>`<div>${t}<b class="${flag(c.gain)}">${v}</b></div>`).join("")}</div>`;
+ return `<div class="pr-results">${[["毛利润 (USD)",fmt(c.usdGain)],["毛利润 MXN",fmt(c.gain,3)],["毛利润 RMB",fmt(c.profit)],["利润率",percent(c.margin)],["平衡 ACOS",percent(c.acos)],["回报率",percent(c.roi)],["不含广告 MXN",fmt(c.before)],["售价 USD",fmt(c.dollar)],["总数量",c.units]].map(([t,v])=>`<div>${t}<b class="${flag(c.gain)}">${v}</b></div>`).join("")}</div>`;
 }
 function render(){
  urls.forEach(u=>URL.revokeObjectURL(u));urls=[];
  const all=data.rows.filter(r=>r.shop===shop&&shopDirectory.active(shop)),active=all.filter(r=>!r.paused),s=config()||rates;
  const list=all.filter(r=>(mode==="all"||!!r.paused===(mode==="paused"))&&[r.sku,r.name,r.upc,r.code,r.tag].some(x=>keyOf(x).includes(keyOf(query))));
- const cols=["图片 / SKU","定位 / 方案","含税售价","毛利润 MXN","利润率","毛利润 RMB","平衡 ACOS","回报率","总数量","售价 USD","采购 MXN","头程 MXN","退款","佣金","RFC 税","店铺税","尾程","固定成本","仓储","广告","折扣","不含广告","中转墨","墨转美","UPC","仓库代码","功能","操作"];
+ const cols=["图片 / SKU","定位 / 方案","含税售价","毛利润 (USD)","毛利润 MXN","利润率","毛利润 RMB","平衡 ACOS","回报率","总数量","售价 USD","采购 MXN","头程 MXN","退款","佣金","RFC 税","店铺税","尾程","固定成本","仓储","广告","折扣","不含广告","中转墨","墨转美","UPC","仓库代码","功能","操作"];
  root.innerHTML=`<div class="lf-head"><select aria-label="利润店铺" id="pr-shop">${opts([...new Set([shop,...stores()])],shop)}</select>${btn("＋ 店铺","shop")}${btn("店铺税率与汇率","settings")}<span class="pr-space"></span>${btn("导入定价表","import")}${btn("＋ 新增 SKU","new","","main")}</div>
  <div class="pr-rate">RFC 税率 <b>${s.rfc}%</b>　店铺税点 <b>${s.tax}%</b>　1 RMB = ${s.cny} MXN　1 MXN = ${s.usd} USD　·　${h(s.source||"参考值，导入或设置后生效")}</div>
  <div class="lf-stats"><div>启用 SKU<strong>${new Set(active.map(r=>r.sku)).size}</strong></div><div>启用方案<strong>${active.length}</strong></div><div>亏损方案<strong class="lf-red">${active.filter(r=>calc(r).gain<0).length}</strong></div><div>已暂停方案<strong>${all.length-active.length}</strong></div></div>
  <div class="lf-head">${[["active","启用中"],["paused","已暂停"],["all","全部"]].map(([k,t])=>btn(t,"mode",k,mode===k?"main":"plain")).join("")}<input id="pr-query" value="${h(query)}" placeholder="搜索 SKU、UPC 或方案"><span>共 ${list.length} 条 · 单件测算，金额默认 MXN</span></div>
  <div class="lf-scroll"><table><thead><tr>${cols.map(t=>"<th>"+t+"</th>").join("")}</tr></thead><tbody>${list.map(r=>{
  const c=calc(r),f=k=>fmt(c.fee(k))+"<small>"+fmt(r[k])+"%</small>";
- const values=[`<span class="lf-photo" data-pic="${h(r.sku)}" data-img="${h(r.img)}">◇</span>${btn(r.sku,"edit",r.id,"link")}`,h(r.tag)+"<small>"+h(r.name)+"</small>",fmt(r.price),fmt(c.gain,3),percent(c.margin),fmt(c.profit),percent(c.acos),percent(c.roi),c.units,fmt(c.dollar),fmt(r.buy*r.cny),fmt(r.first*r.cny),f("refund"),f("commission"),f("rfc"),f("tax"),fmt(r.last),fmt(r.fixed),f("storage"),f("ads"),f("discount"),fmt(c.before),r.cny,r.usd,h(r.upc),h(r.code),h(r.info),btn("编辑","edit",r.id,"link")+btn(r.paused?"恢复":"暂停","toggle",r.id,r.paused?"ok":"danger")];
- return "<tr>"+values.map((v,i)=>`<td class="${i>=3&&i<=5?flag(c.gain):""}">${v}</td>`).join("")+"</tr>"
- }).join("")||`<tr><td colspan="28" class="pr-empty">${all.length?"当前筛选没有结果":"当前店铺还没有定价方案，可导入定价表或新增 SKU。"}</td></tr>`}</tbody></table></div>`;
+ const values=[`<span class="lf-photo" data-pic="${h(r.sku)}" data-img="${h(r.img)}">◇</span>${btn(r.sku,"edit",r.id,"link")}`,h(r.tag)+"<small>"+h(r.name)+"</small>",fmt(r.price),fmt(c.usdGain),fmt(c.gain,3),percent(c.margin),fmt(c.profit),percent(c.acos),percent(c.roi),c.units,fmt(c.dollar),fmt(r.buy*r.cny),fmt(r.first*r.cny),f("refund"),f("commission"),f("rfc"),f("tax"),fmt(r.last),fmt(r.fixed),f("storage"),f("ads"),f("discount"),fmt(c.before),r.cny,r.usd,h(r.upc),h(r.code),h(r.info),btn("编辑","edit",r.id,"link")+btn(r.paused?"恢复":"暂停","toggle",r.id,r.paused?"ok":"danger")];
+ return "<tr>"+values.map((v,i)=>`<td class="${i>=3&&i<=6?flag(c.gain):""}">${v}</td>`).join("")+"</tr>"
+ }).join("")||`<tr><td colspan="29" class="pr-empty">${all.length?"当前筛选没有结果":"当前店铺还没有定价方案，可导入定价表或新增 SKU。"}</td></tr>`}</tbody></table></div>`;
  root.querySelectorAll("[data-pic]").forEach(async el=>{const image=(el.dataset.img?(await shipmentImageStore(el.dataset.img).catch(()=>null))?.photo:null)||catalog.find(x=>x.sku===el.dataset.pic)?.image;if(el.isConnected&&image instanceof Blob){const img=new Image();img.src=URL.createObjectURL(image);urls.push(img.src);el.replaceChildren(img)}});
 }
 function popup(title,html,action,submit){

@@ -32,5 +32,5 @@ window.shopDirectory = (() => {
     root.querySelector('[data-new]').onclick=()=>openShop();
     root.querySelectorAll('[data-edit]').forEach(btn=>btn.onclick=()=>openShop(state.shops[btn.dataset.edit]));
   }
-  return {active:value=>find(value,state.shops)?.active!==false,platform:(value,fallback)=>find(value,state.shops)?.platform||fallback||'美客多',codes:()=>state.shops.filter(s=>s.active).map(s=>s.code),names:()=>state.shops.filter(s=>s.active).map(s=>s.name),platforms:()=>state.platforms,render};
+  return {identity:value=>find(value,state.shops)?.code||value,active:value=>find(value,state.shops)?.active!==false,platform:(value,fallback)=>find(value,state.shops)?.platform||fallback||'美客多',codes:()=>state.shops.filter(s=>s.active).map(s=>s.code),names:()=>state.shops.filter(s=>s.active).map(s=>s.name),platforms:()=>state.platforms,render};
 })();

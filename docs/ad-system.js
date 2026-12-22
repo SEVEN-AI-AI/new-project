@@ -8,14 +8,17 @@ const $$ = (s, p = document) => [...p.querySelectorAll(s)];
 
 
 
+const profitColor=n=>n>0?'#087646':n<0?'#c42739':'inherit';
 const profitColumns = [
-  ['日期','date'],['店铺','store'],['SKU','sku'],['广告订单','ad_orders'],['自然订单','organic_orders'],
-  ['总订单量','quantity'],['广告 GMV($)','revenue'],['自然 GMV($)','organic_gmv'],['总 GMV($)','gross_profit'],
-  ['广告费($)','ad_spend'],['单品利润($)','net_profit']
+  ['日期','date'],['店铺','store'],['图片','photo'],['SKU','sku'],['订单量','orders'],
+  ['GMV','gmv'],['单品利润','unit'],['总利润','total_profit'],['广告花费','ad_spend'],['盈亏','net_profit']
 ].map(([label,key],i)=>({label,render:r=>{
+  if(key==='photo')return listing.photoCell(r);
   const value=r[key];
-  const text=value==null?'—':i<3?previewData.escape(value):i<6?Utils.fmtNum(value):Number(value).toFixed(2);
-  return '<td>'+text+'</td>';
+  const text=value==null?(key==='unit'?previewData.escape(r.reason||'—'):'—'):i<4?previewData.escape(value):i===4?Utils.fmtNum(value):Number(value).toFixed(2);
+  const attrs=key==='net_profit'?' style="font-weight:700;color:'+profitColor(value)+'"':
+    key==='total_profit'&&r.quantity!=null?' title="实际售出 '+r.quantity+' 件"':'';
+  return '<td'+attrs+'>'+text+'</td>';
 }}));
 
 const detailColumns = [
@@ -355,6 +358,12 @@ const App = {
   applyViewDefaultRange(view) {
     const defaultRange = view === 'ad-dashboard' ? '7' : (view === 'ad-profit' ? 'today' : null);
     if (!defaultRange) return;
+    const day=new URLSearchParams(location.search).get('day');
+    if(view==='ad-profit'&&/^\d{4}-\d{2}-\d{2}$/.test(day)){
+      $('#filter-range').value=this.state.dateRangeMode='custom';
+      $('#filter-start').value=$('#filter-end').value=day;
+      this.toggleCustomDates();return;
+    }
     this.state.dateRangeMode = defaultRange;
     const rangeSelect = $('#filter-range');
     if (rangeSelect) rangeSelect.value = defaultRange;
@@ -725,7 +734,7 @@ const Profit = {
     this.bindChartToggle();
     this.renderKpis();
     if(this.rows.some(r=>r.net_profit==null)){
-      $('#profit-chart').textContent=$('#profit-top-chart').textContent='自然 GMV 不完整，暂不绘制利润。';
+      $('#profit-chart').textContent=$('#profit-top-chart').textContent='部分订单或定价缺失，暂不绘制盈亏。';
     }else{this.renderChart();this.renderTopChart();}
     this.renderTable();
   },
@@ -756,25 +765,33 @@ const Profit = {
     if (note) {
       const mode = $('#filter-range')?.value || App.state.dateRangeMode;
       note.textContent = this.chartMode === 'summary'
-        ? (mode === 'today' ? '按SKU汇总展示今日盈亏(US)' : '按日期汇总展示单品利润(US)')
+        ? (mode === 'today' ? '按SKU汇总展示今日盈亏(US)' : '按日期汇总展示盈亏(USD)')
         : '按日期分组展示SKU盈利明细(US)';
     }
   },
 
   async loadRows() {
-    await App.loadMetadata();
-    await App.loadAllData();
-    const selected = App.getSelectedSkus();
-    this.rows = (await apiGet('/profit')).filter(r =>
-      (!App.state.currentStore || r.store === App.state.currentStore) &&
-      selected.includes(r.sku) && App.isDateInRange(r.date,App.state.currentMonth))
+    const all=await apiGet('/profit');
+    const select=$('#filter-sku'),chosen=select.value;
+    const skus=[...new Set(all.map(r=>r.sku))].sort();
+    select.replaceChildren(new Option('全部 SKU','__all__'),...skus.map(v=>new Option(v,v)));
+    if(skus.includes(chosen))select.value=chosen;
+    const stores=$('#filter-store');
+    stores.replaceChildren(new Option('全部店铺',''),...[...new Set(all.map(r=>r.store))].map(v=>new Option(v,v)));
+    if([...stores.options].some(o=>o.value===App.state.currentStore))stores.value=App.state.currentStore;
+    else App.state.currentStore='';
+    const latest=all.filter(r=>r.orders!=null).map(r=>r.date).sort().at(-1);
+    const custom=$('#filter-range').value==='today'&&latest;
+    this.rows=all.filter(r=>(!stores.value||r.store===stores.value)&&
+      (select.value==='__all__'||select.value===r.sku)&&
+      (custom?r.date===latest:App.isDateInRange(r.date,App.state.currentMonth)))
       .sort((a,b)=>b.date.localeCompare(a.date)||a.sku.localeCompare(b.sku));
   },
 
   renderKpis() {
-    const qty = this.rows.some(r=>r.quantity==null)?null:Utils.sum(this.rows, 'quantity');
-    const complete=this.rows.every(r=>r.gross_profit!=null);
-    const gross = complete?Utils.sum(this.rows, 'gross_profit'):null;
+    const qty = this.rows.some(r=>r.orders==null)?null:previewData.orderCount(this.rows);
+    const complete=this.rows.every(r=>r.net_profit!=null);
+    const gross = qty!=null?Utils.sum(this.rows, 'gmv'):null;
     const spend = Utils.sum(this.rows, 'ad_spend');
     const net = complete?Utils.sum(this.rows, 'net_profit'):null;
     const kpiBox = $('#profit-kpis');
@@ -782,12 +799,13 @@ const Profit = {
     kpiBox.innerHTML = [
       { icon: '&#x1F4B5;', label: '总 GMV(US)', value: Utils.fmtNum(gross, 2) },
       { icon: '&#x1F4B0;', label: '广告费(US)', value: Utils.fmtNum(spend, 2) },
-      { icon: '&#x1F4C8;', label: '单品利润(US)', value: Utils.fmtNum(net, 2), danger: net < 0 },
+      { icon: '&#x1F4C8;', label: '盈亏(USD)', value: Utils.fmtNum(net, 2), net },
       { icon: '&#x1F6D2;', label: '总订单量', value: Utils.fmtNum(qty) },
-    ].map(k => `<div class="kpi profit-kpi-card"><div class="kpi-icon">${k.icon}</div><div class="kpi-copy"><span>${k.label}</span><strong class="${k.danger ? 'danger' : ''}">${k.value}</strong></div></div>`).join('');
+    ].map(k => `<div class="kpi profit-kpi-card"><div class="kpi-icon">${k.icon}</div><div class="kpi-copy"><span>${k.label}</span><strong style="color:${profitColor(k.net)}" class="${k.danger ? 'danger' : ''}">${k.value}</strong></div></div>`).join('');
   },
 
   renderChart() {
+    if(this.rows.some(r=>r.net_profit==null))return;
     if (this.chartMode === 'summary') this.renderSummaryChart();
     else this.renderDetailChart();
   },
@@ -815,12 +833,12 @@ const Profit = {
 
     container.innerHTML = `<div class="tree-bars profit-bars ${isToday ? '' : 'day-bars'}">${grouped.map(r => {
       const height = Math.max(Math.abs(r.net) / maxAbs * 100, 6);
-      const label = isToday ? r.key : Utils.fmtDate(r.key);
+      const label = isToday ? previewData.escape(r.key) : Utils.fmtDate(r.key);
       return `<div class="tree-bar-card profit-bar-card" title="${label}: ${Utils.fmtNum(r.net, 2)}">
-        <div class="tree-bar-shell"><div class="tree-bar profit-fill" style="height:${height}%"></div></div>
+        <div class="tree-bar-shell"><div class="tree-bar profit-fill" style="background:${profitColor(r.net)};height:${height}%"></div></div>
         <div class="bar-value-label">
           <strong>${label}</strong>
-          <span class="chart-metric profit-metric">${Utils.fmtNum(r.net, 2)}</span>
+          <span class="chart-metric profit-metric" style="color:${profitColor(r.net)}">${Utils.fmtNum(r.net, 2)}</span>
         </div>
       </div>`;
     }).join('')}</div>`;
@@ -851,10 +869,10 @@ const Profit = {
         <header><strong>${Utils.fmtDate(day.date)}</strong><span>${Utils.fmtNum(day.total, 2)}</span></header>
         <div class="profit-day-skus">${rows.map(item => {
           const width = Math.max(Math.abs(item.net) / maxAbs * 100, 5);
-          return `<div class="profit-day-row" title="${item.sku}: ${Utils.fmtNum(item.net, 2)}">
-            <b>${item.sku}</b>
+          return `<div class="profit-day-row" title="${previewData.escape(item.sku)}: ${Utils.fmtNum(item.net, 2)}">
+            <b>${previewData.escape(item.sku)}</b>
             <div class="profit-day-track"><i style="width:${width}%"></i></div>
-            <em>${Utils.fmtNum(item.net, 2)}</em>
+            <em style="color:${profitColor(item.net)}">${Utils.fmtNum(item.net, 2)}</em>
           </div>`;
         }).join('')}</div>
       </section>`;
@@ -875,9 +893,9 @@ const Profit = {
     container.innerHTML = `<div class="top-profit-list">${top.map(([sku, val], i) => {
       const width = Math.max(Math.abs(val) / maxAbs * 100, 5);
       return `<div class="top-profit-row">
-        <b>${String(i + 1).padStart(2, '0')}</b><strong>${sku}</strong>
+        <b>${String(i + 1).padStart(2, '0')}</b><strong>${previewData.escape(sku)}</strong>
         <div class="top-profit-track"><span style="width:${width}%"></span></div>
-        <em>${Utils.fmtNum(val, 2)}</em>
+        <em style="color:${profitColor(val)}">${Utils.fmtNum(val, 2)}</em>
       </div>`;
     }).join('')}</div>`;
   },
@@ -887,7 +905,7 @@ const Profit = {
     if (!table) return;
     table.innerHTML = `
       ${renderTableHead(profitColumns)}
-      <tbody>${this.rows.map(r=>renderTableRow(profitColumns,r)).join('')||'<tr><td colspan="11">暂无可核算的 SKU，请检查配对和日期筛选。</td></tr>'}</tbody>`;
+      <tbody>${this.rows.map(r=>renderTableRow(profitColumns,r)).join('')||'<tr><td colspan="10">暂无可核算的 SKU，请检查配对和日期筛选。</td></tr>'}</tbody>`;
   },
 };
 

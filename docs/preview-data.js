@@ -37,12 +37,44 @@ window.previewData = (() => {
     return data;
   }
 
+  function aggregateOrders(lines,resolve=row=>row.sku){
+    const groups=new Map();
+    for(const row of lines){
+      const sku=resolve(row);
+      if(!sku)continue;
+      const key=orderKey({...row,sku});
+      if(!groups.has(key))groups.set(key,{date:row.date,store:row.store,sku,product_name:row.product_name,
+        ids:new Set(),quantity:0,cents:0});
+      const group=groups.get(key);
+      group.ids.add(row.orderId);
+      group.quantity+=row.quantity;
+      group.cents+=row.cents;
+    }
+    return [...groups.values()].map(({ids,cents,...row})=>({...row,orderIds:[...ids],orders:ids.size,gmv:cents/100}));
+  }
+  function orderCount(rows){
+    const ids=new Set();
+    let count=0;
+    for(const row of rows){
+      if(row.orderIds)for(const id of row.orderIds)ids.add(id);
+      else count+=row.orders;
+    }
+    return count+ids.size;
+  }
+  async function orderBatch(){
+    if(location.origin!=='http://127.0.0.1:4877')return null;
+    const response=await fetch('/orders.json',{cache:'no-store'});
+    if(!response.ok)throw Error('订单数据加载失败');
+    const batch=await response.json();
+    if(batch.store!=='跨境1店'||!batch.paid.every(r=>r.store===batch.store&&r.date===batch.date))throw Error('订单批次不匹配');
+    return batch;
+  }
   function totals(orders, ads) {
     orders=orders.filter(row=>!row.status||row.status==='paid');
     const gmv = sum(orders, 'gmv');
     const spend = sum(ads, 'spend');
     return {
-      gmv, orders: new Set(orders.filter(r=>r.orderId).map(r=>r.orderId)).size + sum(orders.filter(r=>!r.orderId),'orders'), skus: new Set(orders.map(row => row.sku)).size,
+      gmv, orders: orderCount(orders), skus: new Set(orders.map(row => row.sku)).size,
       ad_spend: spend, ad_gmv: sum(ads, 'revenue'),
       roi: spend ? gmv / spend : null, tacos: gmv ? spend / gmv * 100 : null,
     };
@@ -89,15 +121,13 @@ window.previewData = (() => {
     const start = sku ? shift(date, 1 - days) : date;
     const details = between(orders, start, date).filter(row => !sku || row.sku === sku);
     const groups = new Map();
-    const counted=new Set();
+
     for (const row of details) {
       if(row.status&&row.status!=="paid")continue;
       const label = row[axis];
       if (!groups.has(label)) groups.set(label, { ...row, label, orders: 0, gmv: 0 });
       const group = groups.get(label);
-      const id=JSON.stringify([label,row.orderId]);
-      if(!row.orderId||!counted.has(id))group.orders += row.orders;
-      counted.add(id);
+      group.orders += row.orders;
       group.gmv += row.gmv;
     }
     const bars = [...groups.values()].sort((a, b) => sku ? a.date.localeCompare(b.date) : b.gmv - a.gmv);
@@ -119,6 +149,46 @@ window.previewData = (() => {
     return { records,summary };
   }
 
+  async function dailyProfit(batch,ads){
+    const pricing=window.dailyPriceLookup(),map=await listing.orderResolver();
+    const rows=new Map(),coverage=new Set();
+    const key=r=>JSON.stringify([r.store,r.date,r.paired,r.sku]);
+    const scope=r=>JSON.stringify([r.store,r.date]);
+    function add(r){
+      if(!rows.has(key(r)))rows.set(key(r),{date:r.date,store:r.store,sku:r.sku,paired:r.paired,
+        product_sku:r.sku,quantity:null,orders:null,gmv:null,ad_spend:0});
+      return rows.get(key(r));
+    }
+    if(batch&&shopDirectory.active(batch.store)){
+      coverage.add(scope(batch));
+      const separate=new Map();
+      for(const r of batch.paid){
+        const sku=map(r);
+        const paired=!!sku;
+        if(!separate.has(paired))separate.set(paired,[]);
+        separate.get(paired).push({...r,sku:sku||r.sku});
+      }
+      for(const [paired,lines] of separate)for(const sale of aggregateOrders(lines)){
+        Object.assign(add({...sale,paired}),sale);
+      }
+    }
+    for(const ad of ads){
+      if(ad.store!=='跨境1店'||!ad.spend)continue;
+      const row=add({...ad,paired:!!ad.paired});
+      row.ad_spend+=ad.spend;
+    }
+    const money=n=>Math.round((n+Number.EPSILON)*100)/100;
+    return [...rows.values()].map(r=>{
+      const covered=coverage.has(scope(r));
+      if(covered&&r.orders==null)Object.assign(r,{orders:0,gmv:0,quantity:0,orderIds:[]});
+      const price=r.paired?pricing(r.store,r.sku,r.date):{reason:'待配对'};
+      const unit=price.unit??null;
+      const total=!covered?null:r.quantity===0?0:unit==null?null:money(unit*r.quantity);
+      const spend=money(r.ad_spend);
+      return {...r,unit,reason:price.reason,total_profit:total,ad_spend:spend,
+        net_profit:total==null?null:money(total-spend)};
+    });
+  }
   async function get(url) {
     const { pathname, searchParams: query } = new URL(url, location.href);
     const path = pathname.replace(/^\/api\//, '/');
@@ -128,20 +198,14 @@ window.previewData = (() => {
     const sku = query.get('sku');
     const date = query.get('date') || today;
     const byStore = row => shopDirectory.active(row.store) && (!store || row.store === store);
-    if(path.startsWith('/dashboard/') && location.origin==='http://127.0.0.1:4877'){
-      const response=await fetch('/orders.json',{cache:'no-store'});
-      if(!response.ok)throw Error('订单数据加载失败');
-      const rows=await response.json();
-      data.orders=data.orders.filter(r=>r.store==='跨境1店'&&r.date!=='2026-12-20');
-      for(const row of rows){
-        if(row.store!=='跨境1店'||row.date!=='2026-12-20')continue;
-        data.orders.push({...row,quantity:row.orders,orders:1});
-      }
+    const batch=path.startsWith('/dashboard/')||path==='/profit'?await orderBatch():null;
+    if(batch){
+      data.orders=data.orders.filter(r=>r.store===batch.store&&r.date!==batch.date).concat(aggregateOrders(batch.paid));
     }
     const orders = data.orders.filter(byStore);
     const merged=new Map(data.ads.map(a=>[orderKey(a),a]));
     if(window.listing && (path.startsWith('/ad')||path==='/profit')){
-      const diagnostics=path.startsWith('/ad-records');
+      const diagnostics=path.startsWith('/ad-records')||path==='/profit';
       const rows=await listing.daily({includePending:diagnostics});
       for(const row of rows){
         const id=orderKey(row);
@@ -169,13 +233,7 @@ window.previewData = (() => {
       case '/ad-records': return adRecords(ads, query);
       case '/ad-records/skus': return unique(ads.map(row => row.sku));
       case '/ad-records/stores': return unique(ads.map(row => row.store));
-      case '/profit':
-        return ads.filter(row=>!query.get('month')||row.year_month===query.get('month')).map(row=>{
-          const quantity=row.organic_orders==null||row.ad_orders==null?null:row.organic_orders+row.ad_orders;
-          const gross=row.organic_gmv==null?null:row.revenue+row.organic_gmv;
-          return {...row,quantity,gross_profit:gross,ad_spend:row.spend,
-            net_profit:gross==null?null:Math.round((gross-row.spend)*100)/100};
-        });
+      case '/profit': return dailyProfit(batch,ads);
       default: throw new Error('测试站不支持该查询');
     }
   }
@@ -399,5 +457,5 @@ window.previewData = (() => {
     }
   }
 
-  return { request, get, post: change, put: change, remove: change, exportAds, escape, today };
+  return { orderBatch, orderCount, request, get, post: change, put: change, remove: change, exportAds, escape, today };
 })();

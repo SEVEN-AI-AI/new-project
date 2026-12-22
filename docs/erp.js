@@ -288,7 +288,7 @@
       document.head.appendChild(cssLink);
 
       // 2. 动态加载广告JS（做 $ 函数隔离）
-      const resp = await fetch('./ad-system.js?v=split2', { cache: 'no-store' });
+      const resp = await fetch('./ad-system.js?v=daily4', { cache: 'no-store' });
       if (!resp.ok) throw new Error('加载广告JS失败');
       let code = await resp.text();
 

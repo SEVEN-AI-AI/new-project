@@ -198,12 +198,12 @@
       }
       // 底部明细表
       var rows = d.details || [];
-      $('#detail-count').textContent = fmtNum(rows.length) + ' 条记录 · 已取消订单不计入汇总';
+      $('#detail-count').textContent = fmtNum(rows.length) + ' 条记录';
       var box = $('#order-detail-tbody');
-      if (!rows.length) { box.innerHTML = '<tr><td colspan="9" class="empty-cell">暂无数据</td></tr>'; return; }
+      if (!rows.length) { box.innerHTML = '<tr><td colspan="7" class="empty-cell">暂无数据</td></tr>'; return; }
       box.innerHTML = rows.map(function (r) {
-        var o = parseInt(r.quantity ?? r.orders) || 0, g = parseFloat(r.gmv) || 0;
-        return '<tr><td>' + esc(r.date+' '+(r.time||'')) + '</td><td>'+esc(r.orderId||'—')+'</td><td>'+esc(({paid:'已付款',cancelled:'已取消'})[r.status]||r.status||'—')+'</td><td class="sku-cell">' + esc(r.sku) + '</td>' +
+        var o = parseInt(r.orders) || 0, g = parseFloat(r.gmv) || 0;
+        return '<tr><td>' + esc(r.date) + '</td><td class="sku-cell">' + esc(r.sku) + '</td>' +
           '<td class="title-cell" title="' + esc(r.product_name) + '">' + esc(r.product_name) + '</td>' +
           '<td>' + esc(r.store) + '</td><td class="num">' + fmtNum(o) + '</td><td class="num">' + fmtMoney(g) + '</td>' +
           '<td class="num">' + (o > 0 ? fmtMoney(g / o) : '--') + '</td></tr>';

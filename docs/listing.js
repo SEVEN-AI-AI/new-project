@@ -72,7 +72,7 @@ window.listing = (() => {
   document.addEventListener('load',release,true);
   document.addEventListener('error',release,true);
   function release(e){
-    if(e.target.matches?.('#ad-records-table img[src^="blob:"]'))URL.revokeObjectURL(e.target.src);
+    if(e.target.matches?.('#ad-records-table img[src^="blob:"],#profit-table img[src^="blob:"]'))URL.revokeObjectURL(e.target.src);
   }
   async function daily({includePending=false}={}){
     const {raw,products,map}=await source(),groups=new Map(),pending=new Set();
@@ -100,7 +100,7 @@ window.listing = (() => {
       }
       d.revenue+=m.total_amount;d.organic_gmv+=m.organic_units_amount;
     }
-    const message=pending.size?'还有 '+pending.size+' 个平台 SKU 或商品 ID 待配对，已展示在广告诊断，暂不计入每日盈利。':'';
+    const message=pending.size?'还有 '+pending.size+' 个平台 SKU 或商品 ID 待配对，配对后可匹配单品利润。':'';
     for(const el of document.querySelectorAll('.listing-warning')){
       el.hidden=!message;el.textContent=message+' 前往 LISTING 配对表 →';
     }
@@ -118,6 +118,11 @@ window.listing = (() => {
       const id=r.platformSku?key(r):r.item_id;
       if(!all.has(id))all.set(id,{...r,items:new Set()});
       all.get(id).items.add(r.item_id);
+    }
+    const orders=await previewData.orderBatch();
+    for(const order of orders?.paid||[]){
+      const row={store:order.store,site:'MLM',platformSku:order.sku,items:new Set()};
+      if(!all.has(key(row)))all.set(key(row),row);
     }
     for(const id of map.keys()){
       const [store,site,platformSku]=JSON.parse(id);
@@ -139,7 +144,7 @@ window.listing = (() => {
       <div class="product-actions"><input type="search" placeholder="搜索平台 SKU、商品 ID 或产品" id="listing-search">
       <select id="listing-status"><option value="">全部状态</option><option value="no">待配对</option><option value="yes">已配对</option></select>
       <span>已配对 ${list.filter(bound).length} / ${list.length}　·　原始广告 ${raw.length} 条</span></div>
-      <p class="ad-context">${products.size?'':'本浏览器产品表为空，请先新增或导入产品。'}同一店铺、站点的多个平台 SKU 可关联同一产品。未配对仅展示在广告诊断，解绑保留原始记录并重新计算历史报表。</p>
+      <p class="ad-context">${products.size?'':'本浏览器产品表为空，请先新增或导入产品。'}同一店铺、站点的多个平台 SKU 可关联同一产品。未配对的订单保留平台 SKU，解绑保留原始记录并重新计算历史报表。</p>
       <div class="table-wrap"><table><thead><tr><th>店铺 / 站点</th><th>平台 SKU</th><th>商品 ID</th><th>产品 SKU</th><th>产品名称</th><th>状态</th><th>操作</th></tr></thead><tbody></tbody></table></div></div>
       <dialog class="lf-dialog"></dialog>`;
     const el=s=>root.querySelector(s);
@@ -196,5 +201,10 @@ window.listing = (() => {
     el('#listing-add').onclick=()=>edit();
     el('tbody').onclick=e=>{if(e.target.dataset.link!=null)edit(list[e.target.dataset.link])};
   }
-  return {render,daily,ingest,photoCell};
+  async function orderResolver(){
+    const {products,map}=await source();
+    photos=new Map([...products].map(([sku,p])=>[sku,p.image]));
+    return row=>products.get(map.get(key({store:row.store,site:'MLM',platformSku:row.sku})))?.sku;
+  }
+  return {render,daily,ingest,photoCell,orderResolver};
 })();
