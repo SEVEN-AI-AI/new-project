@@ -75,3 +75,21 @@ html body button:is([data-edit],[data-toggle],[data-flow])+button {margin-inline
 #ad-records-table .ad-name span {display:block;width:146px;white-space:normal;line-height:1.45;max-height:2.9em;overflow:auto}
 #ad-detail .listing-warning {max-width:100%;white-space:normal;text-align:left}
 #ad-detail .kpi-copy {column-gap:12px}
+#ad-detail #ad-records-table td.ops-cell {padding:6px;width:136px}
+.ops-cell button {display:block;width:132px;max-height:76px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;border:1px dashed #cfdef0;border-radius:6px;background:#f8faff;color:#4171ad;font:inherit;line-height:1.5;padding:7px;cursor:pointer;text-align:left}
+.ops-cell button:hover,.ops-cell button:focus-visible {border-color:#2865e8;background:#eef5ff}
+.ops-cell button.has-note {color:#193258;background:#fff;border-style:solid}
+.ops-cell small {display:block;color:#2362d0}
+dialog.ops-diary {width:min(630px,95vw);max-height:88vh;padding:22px;border:0;border-radius:14px;color:#193258;box-shadow:0 20px 70px #10275033}
+.ops-diary::backdrop {background:#10264955}
+.ops-diary header,.ops-diary footer {display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ops-diary h3 {margin:0 0 5px;font-size:18px}
+.ops-diary small,.ops-diary [role=status] {display:block;color:#557194;font-size:12px}
+.ops-diary form {margin-top:18px;display:grid;gap:12px}
+.ops-diary label {display:grid;gap:5px;font-size:13px}
+.ops-diary textarea {border:1px solid #cfddef;padding:10px;border-radius:6px;width:100%;resize:vertical;font:inherit}
+.ops-diary footer [role=status] {margin-right:auto}
+.ops-diary article {border-left:2px solid #c6dcff;padding:4px 12px 14px;margin-left:6px;position:relative;font-size:13px}
+.ops-diary article::before {content:"";position:absolute;top:8px;left:-5px;width:8px;height:8px;border-radius:50%;background:#2865e8}
+.ops-diary article button {float:right}
+.ops-diary article p {white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0;color:#405676}

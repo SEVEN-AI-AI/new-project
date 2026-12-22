@@ -1,13 +1,13 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="zh-CN">
-<head><script src="./shop-directory.js?v=inventory4"></script><link rel="stylesheet" href="./dialog-standard.css?v=ad-day3">
+<head><script src="./shop-directory.js?v=inventory4"></script><link rel="stylesheet" href="./dialog-standard.css?v=journal1">
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>美客多ERP系统</title>
   <link rel="stylesheet" href="./styles.css?v=preview-4195191" />
   <link rel="stylesheet" href="./erp.css?v=preview-4195191" />
   <link rel="stylesheet" href="./preview.css" />
-  <script src="./preview-data.js?v=ad-day3"></script>
+  <script src="./preview-data.js?v=journal1"></script>
 <link rel="stylesheet" href="./logistics-flow.css?v=1217a">
 <link rel="stylesheet" href="./profit.css?v=cost-v1">
   <link rel="stylesheet" href="./ui.css?v=layout1">
@@ -359,7 +359,7 @@
                 <select id="adr-filter-sku" aria-label="SKU筛选">
                   <option value="">全部SKU</option>
                 </select>
-                <input id="adr-filter-start" type="date" aria-label="开始日期" />
+                <small>墨西哥城时间</small><input id="adr-filter-start" type="date" aria-label="开始日期" />
                 <input id="adr-filter-end" type="date" aria-label="结束日期" />
                 <button class="ghost-btn" id="adr-reset-filter" type="button">重置</button>
                 <button type="button" id="adr-import" class="ghost-btn">导入广告快照</button>
@@ -371,23 +371,23 @@
                   <thead>
                     <tr>
                       <th data-sort="date">日期 &#8595;</th>
-                      <th data-sort="site">站点</th>
                       <th data-sort="store">店铺</th>
                       <th class="ad-sku" data-sort="product_sku">SKU</th>
-                      <th>商品名称</th>
                       <th data-sort="impressions">曝光</th>
                       <th data-sort="clicks">点击</th>
                       <th>CTR</th>
                       <th>CPC($)</th>
                       <th data-sort="spend">花费($)</th>
-                      <th data-sort="orders">订单</th>
+                      <th data-sort="organic_sales">自然销量</th>
+                      <th data-sort="ad_sales">广告销量</th>
+                      <th data-sort="orders">广告订单</th>
                       <th data-sort="sales">销售额($)</th>
                       <th>ACOS</th>
-                      <th data-sort="tacos">TACOS</th><th>AI 运营建议</th>
+                      <th data-sort="tacos">TACOS</th><th>问题</th><th>调整动作</th><th>运营感受记录</th><th>AI 运营建议</th>
                     </tr>
                   </thead>
                   <tbody id="ad-records-tbody">
-                    <tr><td colspan="15" style="text-align:center;color:var(--muted);padding:32px">加载中...</td></tr>
+                    <tr><td colspan="18" style="text-align:center;color:var(--muted);padding:32px">加载中...</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -461,8 +461,9 @@
   <!-- 统一适配层 -->
   <script src="./logistics-flow.js?v=inventory4"></script>
   <script src="./profit.js?v=inventory4"></script>
-  <script src="./listing.js?v=ad-day3"></script>
-  <script src="./erp.js?v=ad-day3"></script>
+  <script src="./ad-journal.js?v=journal1"></script>
+  <script src="./listing.js?v=journal1"></script>
+  <script src="./erp.js?v=journal1"></script>
   <!-- 单品广告诊断（ad_records）独立渲染 -->
   <script>
   (function() {
@@ -483,18 +484,19 @@
     function fmtPct(a, b) { if(!b) return '0%'; return (a/b*100).toFixed(1)+'%'; }
 
     // KPI 渲染
+    function units(n) {return n==null?'—':fmtInt(n)}
     function renderKpis(s) {
       if(!kpiBox) return;
       var totalImp = parseInt(s.total_impressions)||0;
       var totalClick = parseInt(s.total_clicks)||0;
       var totalSpend = parseFloat(s.total_spend)||0;
-      var totalOrders = parseInt(s.total_orders)||0;
+
       var totalSales = parseFloat(s.total_sales)||0;
       var gmv = s.total_gmv || 0;
       var context = document.getElementById('ad-context');
-      context.textContent = '订单、销售额取广告归因数据。自然订单 '+(s.total_organicOrders==null?'—':fmtInt(s.total_organicOrders))+' 笔，自然 GMV $'+(s.total_organicGmv==null?'—':fmt(s.total_organicGmv))+'。ACOS = 花费 ÷ 广告 GMV，TACOS = 花费 ÷ 总 GMV。';
+      context.textContent = '销量按件，订单按笔，销售额取广告归因金额。自然订单 '+(s.total_organicOrders==null?'—':fmtInt(s.total_organicOrders))+' 笔，自然 GMV $'+(s.total_organicGmv==null?'—':fmt(s.total_organicGmv))+'。ACOS = 花费 ÷ 广告 GMV，TACOS = 花费 ÷ 总 GMV。';
       if (!totalSpend && !totalClick && totalSales) {
-        context.textContent += ' 当前有归因销售但无点击和花费，请核对归因时间与数据更新。';
+        context.textContent += ' 接口返回零点击和零花费，仍有归因销售。请核对历史点击和活动暂停时间。';
       }
       var cpc = totalClick > 0 ? totalSpend/totalClick : 0;
       var ctr = totalImp > 0 ? totalClick/totalImp : 0;
@@ -503,7 +505,7 @@
         '<div class="kpi"><div class="kpi-icon">&#x1F4CA;</div><div class="kpi-copy"><span>总曝光</span><strong>'+fmtInt(totalImp)+'</strong></div></div>',
         '<div class="kpi"><div class="kpi-icon">&#x1F5B1;</div><div class="kpi-copy"><span>总点击</span><strong>'+fmtInt(totalClick)+'</strong><small>CTR '+fmtPct(totalClick,totalImp)+'</small></div></div>',
         '<div class="kpi"><div class="kpi-icon">&#x1F4B0;</div><div class="kpi-copy"><span>总花费($)</span><strong>'+fmt(totalSpend)+'</strong><small>CPC $'+fmt(cpc)+'</small></div></div>',
-        '<div class="kpi"><div class="kpi-icon">&#x1F6D2;</div><div class="kpi-copy"><span>广告订单</span><strong>'+(s.total_orders==null?'—':fmtInt(totalOrders))+'</strong></div></div>',
+        '<div class="kpi"><div class="kpi-icon">&#x1F6D2;</div><div class="kpi-copy"><span>自然销量 / 广告销量（件）</span><strong>'+units(s.total_organic_sales)+' / '+units(s.total_ad_sales)+'</strong><small>广告订单 '+units(s.total_orders)+' 笔</small></div></div>',
         '<div class="kpi"><div class="kpi-icon">&#x1F4B5;</div><div class="kpi-copy"><span>广告销售额($)</span><strong>'+fmt(totalSales)+'</strong></div></div>',
         '<div class="kpi"><div class="kpi-icon">&#x1F4C8;</div><div class="kpi-copy"><span>ACOS</span><strong>'+ratio(totalSpend,totalSales)+'</strong></div></div>',
         '<div class="kpi"><div class="kpi-copy"><span>TACOS</span><strong>'+ratio(totalSpend,gmv)+'</strong></div></div>',
@@ -516,7 +518,7 @@
       return sales > 0 ? (100 * cost / sales).toFixed(2) + '%' : '—';
     }
     function advice(r) {
-      if (r.note) return previewData.escape(r.note);
+
       if (!r.clicks && !r.spend && r.sales) return '有归因销售但无当日点击，先核对跨日归因。';
       if (r.spend && !r.sales) return '已有花费，暂无归因销售。检查搜索词和详情页转化。';
       if (r.spend && !r.gmv) return '核对订单导入和 SKU 对应关系后再评估成本。';
@@ -531,7 +533,7 @@
       if(!tbody) return;
       if(countEl) countEl.textContent = records.length + ' 条记录';
       if(!records.length) {
-        tbody.innerHTML = '<tr><td colspan="15" style="text-align:center;color:var(--muted);padding:32px">当前筛选没有记录。可重置筛选，或导入本机保存的广告快照。</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="18" style="text-align:center;color:var(--muted);padding:32px">当前筛选没有记录。可重置筛选，或导入本机保存的广告快照。</td></tr>';
         return;
       }
       tbody.innerHTML = records.map(function(r) {
@@ -541,20 +543,22 @@
         var orders = parseInt(r.orders)||0;
         var sales = parseFloat(r.sales)||0;
         const cells = [
-          '<td>'+previewData.escape(r.date)+'</td>', '<td>'+previewData.escape(r.site)+'</td>',
+          '<td>'+previewData.escape(r.date)+'</td>',
           '<td>'+previewData.escape(r.store)+'</td>', '<td class="ad-sku"><b>'+previewData.escape(r.product_sku)+'</b>'+(r.paired===false?'<small class="pending-sku">'+(r.missingSku?'商品 ID · 缺 SKU':'平台 SKU · 待配对')+'</small>':'')+'</td>',
-          '<td class="ad-name"><span>'+previewData.escape(r.product_name)+'</span></td>',
           '<td>'+fmtInt(imp)+'</td>', '<td>'+fmtInt(clk)+'</td>',
           '<td>'+ratio(clk,imp)+'</td>', '<td>'+(clk?fmt(spend/clk,3):'—')+'</td>',
           '<td>'+fmt(spend)+'</td>',
+          '<td>'+units(r.organic_sales)+'</td>', '<td>'+units(r.ad_sales)+'</td>',
           '<td title="自然订单 '+(r.organicOrders??'—')+'">'+(r.orders==null?'—':fmtInt(orders))+'</td>',
           '<td title="自然 GMV $'+(r.organicGmv==null?'—':fmt(r.organicGmv))+'">'+fmt(sales)+'</td>',
           '<td>'+ratio(spend,sales)+'</td>', '<td><b>'+ratio(spend,r.gmv)+'</b></td>',
+          adJournal.cells(),
           '<td class="ad-note">'+advice(r)+'</td>'
         ];
         return '<tr>'+cells.join('')+'</tr>';
 
       }).join('');
+      records.forEach((r,i)=>adJournal.attach(tbody.rows[i],r));
     }
 
     // 加载数据
@@ -575,7 +579,7 @@
         renderTable(res.records || []);
       }).catch(function(e){
         console.error('[ad-records] 加载失败:', e);
-        if(tbody) tbody.innerHTML = '<tr><td colspan="15" style="text-align:center;color:#e74c3c;padding:32px">加载失败，请刷新页面后重试</td></tr>';
+        if(tbody) tbody.innerHTML = '<tr><td colspan="18" style="text-align:center;color:#e74c3c;padding:32px">加载失败，请刷新页面后重试</td></tr>';
       });
     }
 

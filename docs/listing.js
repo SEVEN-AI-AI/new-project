@@ -50,7 +50,7 @@ window.listing = (() => {
   const ready=(async()=>{
     if(location.origin==='http://127.0.0.1:4877'){
       const response=await fetch('/snapshot.json',{cache:'no-store'});
-      if(response.ok)await ingest(await response.json());
+      if(response.ok){const data=await response.json();for(const batch of [data].flat())await ingest(batch);}
     }
   })();
   async function source(){
@@ -76,11 +76,15 @@ window.listing = (() => {
       const id=JSON.stringify([r.store,r.site,r.date,paired,sku]);
       if(!groups.has(id))groups.set(id,{date:r.date,year_month:r.date.slice(0,7),site:r.site,store:r.store,
         sku,product_name:paired?(p.name||p.sku):(r.title||r.item_id),impressions:0,clicks:0,spend:0,ad_orders:0,
-        organic_orders:0,ad_sales:0,organic_sales:0,revenue:0,organic_gmv:0,paired,missingSku:!r.platformSku});
+        organic_orders:0,ad_sales:0,organic_sales:0,revenue:0,organic_gmv:0,sources:[],paired,missingSku:!r.platformSku});
       const d=groups.get(id),m=r.metrics;
       d.impressions+=m.prints;d.clicks+=m.clicks;d.spend+=m.cost;
       d.ad_orders+=m.advertising_items_quantity;d.organic_orders+=m.organic_items_quantity;
-      d.ad_sales+=m.units_quantity??0;d.organic_sales+=m.organic_units_quantity??0;
+      d.sources.push('item:'+r.item_id);
+      if(r.platformSku)d.sources.push('platform:'+r.platformSku);
+      for(const [field,metric] of [['ad_sales','units_quantity'],['organic_sales','organic_units_quantity']]){
+        d[field]=d[field]!=null && Number.isFinite(m[metric]) ? d[field]+m[metric] : null;
+      }
       d.revenue+=m.total_amount;d.organic_gmv+=m.organic_units_amount;
     }
     const message=pending.size?'还有 '+pending.size+' 个平台 SKU 或商品 ID 待配对，已展示在广告诊断，暂不计入每日盈利。':'';

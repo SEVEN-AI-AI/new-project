@@ -108,9 +108,9 @@ window.previewData = (() => {
         gmv:a.organic_gmv==null?null:a.revenue+a.organic_gmv}))
       .sort((a,b)=>b.date.localeCompare(a.date)||b.spend-a.spend||b.gmv-a.gmv);
     const summary={};
-    for(const field of ['impressions','clicks','spend','orders','sales','organicOrders','organicGmv','gmv'])
+    for(const field of ['impressions','clicks','spend','orders','sales','organicOrders','organicGmv','gmv','organic_sales','ad_sales'])
       summary['total_'+field]=sum(records,field);
-    for(const field of ['gmv','orders','organicOrders','organicGmv'])if(records.some(r=>r[field]==null))summary['total_'+field]=null;
+    for(const field of ['gmv','orders','organicOrders','organicGmv','organic_sales','ad_sales'])if(records.some(r=>r[field]==null))summary['total_'+field]=null;
     return { records,summary };
   }
 
@@ -251,7 +251,7 @@ window.previewData = (() => {
         } else {
           record.year_month = date.slice(0, 7);
           for (const field of ['impressions', 'clicks', 'cpc_usd', 'budget_usd', 'organic_sales', 'ad_sales', 'spend', 'revenue']) {
-            record[field] = numeric(row[field]);
+            record[field] = ['organic_sales','ad_sales'].includes(field)&&!String(row[field]??'').trim()?null:numeric(row[field]);
           }
           for(const k of ['ad_orders','organic_orders','organic_gmv'])if(row[k]!=null&&row[k]!=='')record[k]=numeric(row[k]);
           if (row.unit_profit !== undefined) record.unit_profit = numeric(row.unit_profit);
