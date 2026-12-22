@@ -1,13 +1,13 @@
 ﻿<!doctype html>
 <html lang="zh-CN">
-<head><script src="./shop-directory.js?v=inventory4"></script><link rel="stylesheet" href="./dialog-standard.css?v=sku10">
+<head><script src="./shop-directory.js?v=inventory4"></script><link rel="stylesheet" href="./dialog-standard.css?v=listing2">
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>美客多ERP系统</title>
   <link rel="stylesheet" href="./styles.css?v=preview-4195191" />
   <link rel="stylesheet" href="./erp.css?v=preview-4195191" />
   <link rel="stylesheet" href="./preview.css" />
-  <script src="./preview-data.js?v=sku10"></script>
+  <script src="./preview-data.js?v=listing2"></script>
 <link rel="stylesheet" href="./logistics-flow.css?v=1217a">
 <link rel="stylesheet" href="./profit.css?v=cost-v1">
   <link rel="stylesheet" href="./ui.css?v=layout1">
@@ -45,6 +45,7 @@
           <div class="nav-group" data-group="products">
             <p class="nav-section-title">基础数据</p>
             <button class="nav-btn product-nav-link" type="button" data-view="products"><span class="nav-icon" aria-hidden="true">&#9638;</span> 产品表</button>
+            <button class="nav-btn" type="button" data-view="listing"><span class="nav-icon" style="color:#0d9488">⇄</span> LISTING 配对表</button>
           </div>
           <div class="nav-group" data-group="business">
             <p class="nav-section-title">经营</p>
@@ -137,7 +138,7 @@
               <select id="filter-store" aria-label="按店铺"></select>
               <select id="filter-sku" aria-label="按SKU"></select>
               <select id="filter-range" aria-label="时间段">
-                <option value="today">今日</option>
+                <option value="today">最新数据日</option>
                 <option value="7" selected>近7天</option>
                 <option value="15">近15天</option>
                 <option value="30">30天</option>
@@ -154,6 +155,7 @@
           </div>
         </header>
 
+        <section id="listing" class="view logistics-module admin-page"></section>
         <section id="erp-products" class="product-page" hidden></section>
         <section id="erp-store" class="store-module" hidden></section>
         <!-- ═══ 物流模块 ═══ -->
@@ -317,6 +319,7 @@
 
           <!-- 视图2：每日盈利表 -->
           <section id="ad-profit" class="view">
+            <button class="ghost-btn listing-warning" hidden type="button"></button>
             <div class="kpi-grid compact" id="profit-kpis"></div>
             <div class="split profit-visuals">
               <section class="panel">
@@ -335,7 +338,7 @@
               </section>
             </div>
             <section class="panel full-width">
-              <div class="panel-head"><h3>&#x6BCF;&#x65E5;&#x76C8;&#x5229;&#x660E;&#x7EC6;</h3><span>&#x53CC;&#x51FB;&#x5355;&#x4EF6;&#x5229;&#x6DA6;&#x53EF;&#x624B;&#x52A8;&#x4FEE;&#x6B63;&#xFF1B;&#x603B;&#x8BA2;&#x5355;&#x91CF;&#x6765;&#x81EA;&#x5F53;&#x5929;&#x81EA;&#x7136;&#x9500;&#x91CF; + &#x5E7F;&#x544A;&#x9500;&#x91CF;</span></div>
+              <div class="panel-head"><h3>&#x6BCF;&#x65E5;&#x76C8;&#x5229;&#x660E;&#x7EC6;</h3><span>单品利润 = 广告 GMV + 自然 GMV − 广告花费（USD），不再乘订单量。</span></div>
               <div class="table-wrap detail-table-wrap">
                 <table id="profit-table"></table>
               </div>
@@ -344,6 +347,7 @@
 
           <!-- 视图2：单品广告诊断（API同步数据） -->
           <section id="ad-detail" class="view">
+            <button class="ghost-btn listing-warning" hidden type="button"></button>
             <div class="kpi-grid compact" id="ad-detail-kpis"></div>
             <section class="panel full-width">
               <div class="panel-head"><h3>单品广告明细</h3><span>金额单位 USD · 点击表头可排序</span></div>
@@ -364,27 +368,24 @@
                 <table id="ad-records-table">
                   <thead>
                     <tr>
+                      <th data-sort="date">日期 &#8595;</th>
+                      <th data-sort="site">站点</th>
+                      <th data-sort="store">店铺</th>
                       <th class="ad-sku" data-sort="product_sku">SKU</th>
-                      <th data-sort="spend">花费($)</th>
-                      <th data-sort="sales">广告销售额($)</th>
-                      <th data-sort="gmv">全部销售额($)</th>
-                      <th>ACOS</th>
-                      <th data-sort="tacos">TACOS</th>
-                      <th>AI 运营建议</th>
-                      <th data-sort="paidOrders">订单数</th>
-                      <th data-sort="orders">广告销量</th>
+                      <th>商品名称</th>
                       <th data-sort="impressions">曝光</th>
                       <th data-sort="clicks">点击</th>
                       <th>CTR</th>
                       <th>CPC($)</th>
-                      <th data-sort="date">日期</th>
-                      <th data-sort="store">店铺</th>
-                      <th data-sort="site">站点</th>
-                      <th>商品名称</th>
+                      <th data-sort="spend">花费($)</th>
+                      <th data-sort="orders">订单</th>
+                      <th data-sort="sales">销售额($)</th>
+                      <th>ACOS</th>
+                      <th data-sort="tacos">TACOS</th><th>AI 运营建议</th>
                     </tr>
                   </thead>
                   <tbody id="ad-records-tbody">
-                    <tr><td colspan="17" style="text-align:center;color:var(--muted);padding:32px">加载中...</td></tr>
+                    <tr><td colspan="15" style="text-align:center;color:var(--muted);padding:32px">加载中...</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -458,7 +459,8 @@
   <!-- 统一适配层 -->
   <script src="./logistics-flow.js?v=inventory4"></script>
   <script src="./profit.js?v=inventory4"></script>
-  <script src="./erp.js?v=sku10"></script>
+  <script src="./listing.js?v=listing2"></script>
+  <script src="./erp.js?v=listing2"></script>
   <!-- 单品广告诊断（ad_records）独立渲染 -->
   <script>
   (function() {
@@ -488,7 +490,7 @@
       var totalSales = parseFloat(s.total_sales)||0;
       var gmv = s.total_gmv || 0;
       var context = document.getElementById('ad-context');
-      context.textContent = 'ACOS = 花费 ÷ 广告销售额 · TACOS = 花费 ÷ 同日同店同 SKU 全部销售额。无销售额显示 —。建议仅供复核，未匹配的订单数据以 — 显示。';
+      context.textContent = '订单、销售额取广告归因数据。自然订单 '+(s.total_organicOrders==null?'—':fmtInt(s.total_organicOrders))+' 笔，自然 GMV $'+(s.total_organicGmv==null?'—':fmt(s.total_organicGmv))+'。ACOS = 花费 ÷ 广告 GMV，TACOS = 花费 ÷ 总 GMV。';
       if (!totalSpend && !totalClick && totalSales) {
         context.textContent += ' 当前有归因销售但无点击和花费，请核对归因时间与数据更新。';
       }
@@ -499,11 +501,11 @@
         '<div class="kpi"><div class="kpi-icon">&#x1F4CA;</div><div class="kpi-copy"><span>总曝光</span><strong>'+fmtInt(totalImp)+'</strong></div></div>',
         '<div class="kpi"><div class="kpi-icon">&#x1F5B1;</div><div class="kpi-copy"><span>总点击</span><strong>'+fmtInt(totalClick)+'</strong><small>CTR '+fmtPct(totalClick,totalImp)+'</small></div></div>',
         '<div class="kpi"><div class="kpi-icon">&#x1F4B0;</div><div class="kpi-copy"><span>总花费($)</span><strong>'+fmt(totalSpend)+'</strong><small>CPC $'+fmt(cpc)+'</small></div></div>',
-        '<div class="kpi"><div class="kpi-icon">&#x1F6D2;</div><div class="kpi-copy"><span>广告销量</span><strong>'+fmtInt(totalOrders)+'</strong></div></div>',
+        '<div class="kpi"><div class="kpi-icon">&#x1F6D2;</div><div class="kpi-copy"><span>广告订单</span><strong>'+(s.total_orders==null?'—':fmtInt(totalOrders))+'</strong></div></div>',
         '<div class="kpi"><div class="kpi-icon">&#x1F4B5;</div><div class="kpi-copy"><span>广告销售额($)</span><strong>'+fmt(totalSales)+'</strong></div></div>',
         '<div class="kpi"><div class="kpi-icon">&#x1F4C8;</div><div class="kpi-copy"><span>ACOS</span><strong>'+ratio(totalSpend,totalSales)+'</strong></div></div>',
         '<div class="kpi"><div class="kpi-copy"><span>TACOS</span><strong>'+ratio(totalSpend,gmv)+'</strong></div></div>',
-        '<div class="kpi"><div class="kpi-copy"><span>全部销售额($)</span><strong>'+fmt(gmv)+'</strong><small>订单 '+fmtInt(s.total_paidOrders)+'</small></div></div>',
+        '<div class="kpi"><div class="kpi-copy"><span>总 GMV($)</span><strong>'+(s.total_gmv==null?'—':fmt(gmv))+'</strong><small>订单 '+(s.total_orders==null||s.total_organicOrders==null?'—':fmtInt(s.total_orders+s.total_organicOrders))+'</small></div></div>',
       ].join('');
     }
 
@@ -527,7 +529,7 @@
       if(!tbody) return;
       if(countEl) countEl.textContent = records.length + ' 条记录';
       if(!records.length) {
-        tbody.innerHTML = '<tr><td colspan="17" style="text-align:center;color:var(--muted);padding:32px">暂无数据</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="15" style="text-align:center;color:var(--muted);padding:32px">暂无数据</td></tr>';
         return;
       }
       tbody.innerHTML = records.map(function(r) {
@@ -537,16 +539,16 @@
         var orders = parseInt(r.orders)||0;
         var sales = parseFloat(r.sales)||0;
         const cells = [
-          '<td class="ad-sku"><b>'+previewData.escape(r.product_sku)+'</b></td>',
-          '<td>'+fmt(spend)+'</td>', '<td>'+fmt(sales)+'</td>',
-          '<td>'+(r.gmv==null?'—':fmt(r.gmv))+'</td>',
+          '<td>'+previewData.escape(r.date)+'</td>', '<td>'+previewData.escape(r.site)+'</td>',
+          '<td>'+previewData.escape(r.store)+'</td>', '<td class="ad-sku"><b>'+previewData.escape(r.product_sku)+'</b></td>',
+          '<td class="ad-name">'+previewData.escape(r.product_name)+'</td>',
+          '<td>'+fmtInt(imp)+'</td>', '<td>'+fmtInt(clk)+'</td>',
+          '<td>'+ratio(clk,imp)+'</td>', '<td>'+(clk?fmt(spend/clk,3):'—')+'</td>',
+          '<td>'+fmt(spend)+'</td>',
+          '<td title="自然订单 '+(r.organicOrders??'—')+'">'+(r.orders==null?'—':fmtInt(orders))+'</td>',
+          '<td title="自然 GMV $'+(r.organicGmv==null?'—':fmt(r.organicGmv))+'">'+fmt(sales)+'</td>',
           '<td>'+ratio(spend,sales)+'</td>', '<td><b>'+ratio(spend,r.gmv)+'</b></td>',
-          '<td class="ad-note">'+advice(r)+'</td>',
-          '<td>'+(r.paidOrders==null?'—':fmtInt(r.paidOrders))+'</td>',
-          '<td>'+fmtInt(orders)+'</td>', '<td>'+fmtInt(imp)+'</td>', '<td>'+fmtInt(clk)+'</td>',
-          '<td>'+fmtPct(clk,imp)+'</td>', '<td>'+fmt(clk>0?spend/clk:0,3)+'</td>',
-          '<td>'+previewData.escape(r.date)+'</td>', '<td>'+previewData.escape(r.store)+'</td>',
-          '<td>'+previewData.escape(r.site)+'</td>', '<td>'+previewData.escape(r.product_name)+'</td>'
+          '<td class="ad-note">'+advice(r)+'</td>'
         ];
         return '<tr>'+cells.join('')+'</tr>';
 
@@ -568,7 +570,7 @@
         renderTable(res.records || []);
       }).catch(function(e){
         console.error('[ad-records] 加载失败:', e);
-        if(tbody) tbody.innerHTML = '<tr><td colspan="17" style="text-align:center;color:#e74c3c;padding:32px">加载失败，请刷新页面后重试</td></tr>';
+        if(tbody) tbody.innerHTML = '<tr><td colspan="15" style="text-align:center;color:#e74c3c;padding:32px">加载失败，请刷新页面后重试</td></tr>';
       });
     }
 

@@ -100,51 +100,35 @@ window.previewData = (() => {
     return { date, start, end: date, axis, bars, details, summary: totals(details, []) };
   }
 
-  // Keep attribution separate from same-day paid sales. Aggregate each SKU once.
-  function adRecords(ads, orders, query) {
-    const groups = new Map();
-    const range = rows => between(rows, query.get('start') || '', query.get('end') || '9999-12-31');
-    const group = row => {
-      const key = orderKey(row);
-      if (!groups.has(key)) groups.set(key, {
-        date: row.date, site: 'MX', store: row.store, product_sku: row.sku,
-        product_name: row.product_name || '', impressions: 0, clicks: 0, spend: 0,
-        orders: 0, sales: 0, paidOrders: null, gmv: null
-      });
-      return groups.get(key);
-    };
-    for (const ad of range(ads)) {
-      const row = group(ad);
-      if (ad.note) row.note = ad.note;
-      for (const k of ['impressions', 'clicks', 'spend']) row[k] += Number(ad[k] || 0);
-      row.orders += Number(ad.ad_sales || 0);
-      row.sales += Number(ad.revenue || 0);
-    }
-    for (const order of range(orders)) {
-      if (query.get('sku') && query.get('sku') !== order.sku) continue;
-      const row = group(order);
-      row.paidOrders = (row.paidOrders || 0) + Number(order.orders || 0);
-      row.gmv = (row.gmv || 0) + Number(order.gmv || 0);
-    }
-    const records = [...groups.values()].sort((a,b) =>
-      b.date.localeCompare(a.date) || b.spend-a.spend || b.sales-a.sales || b.gmv-a.gmv);
-    const summary = {};
-    for (const field of ['impressions','clicks','spend','orders','sales','paidOrders','gmv']) {
-      summary['total_'+field] = sum(records, field);
-    }
-    return { records, summary };
+  // A paired platform day replaces a manual row with the same store/date/product key.
+  function adRecords(ads, query) {
+    const records=between(ads, query.get('start')||'', query.get('end')||'9999-12-31')
+      .map(a=>({...a,product_sku:a.sku,site:a.site||'MX',orders:a.ad_orders??null,
+        sales:a.revenue,organicOrders:a.organic_orders??null,organicGmv:a.organic_gmv,
+        gmv:a.organic_gmv==null?null:a.revenue+a.organic_gmv}))
+      .sort((a,b)=>b.date.localeCompare(a.date)||b.spend-a.spend||b.gmv-a.gmv);
+    const summary={};
+    for(const field of ['impressions','clicks','spend','orders','sales','organicOrders','organicGmv','gmv'])
+      summary['total_'+field]=sum(records,field);
+    for(const field of ['gmv','orders','organicOrders','organicGmv'])if(records.some(r=>r[field]==null))summary['total_'+field]=null;
+    return { records,summary };
   }
 
   async function get(url) {
     const { pathname, searchParams: query } = new URL(url, location.href);
     const path = pathname.replace(/^\/api\//, '/');
     const data = read();
+    // Platform snapshots are ingested separately by listing.js.
     const store = query.get('store');
     const sku = query.get('sku');
     const date = query.get('date') || today;
     const byStore = row => shopDirectory.active(row.store) && (!store || row.store === store);
     const orders = data.orders.filter(byStore);
-    const ads = data.ads.filter(row => byStore(row) && (!sku || row.sku === sku));
+    const merged=new Map(data.ads.map(a=>[orderKey(a),a]));
+    if(window.listing && (path.startsWith('/ad')||path==='/profit')){
+      for(const row of await listing.daily())merged.set(orderKey(row),row);
+    }
+    const ads = [...merged.values()].filter(row => byStore(row) && (!sku || row.sku === sku));
     switch (path) {
       case '/dashboard/meta': {
         const dates = unique(orders.map(row => row.date)).reverse();
@@ -157,14 +141,15 @@ window.previewData = (() => {
       case '/ads': return ads;
       case '/ads/months': return unique([...data.extraMonths, ...ads.map(row => row.year_month)]);
       case '/ads/skus': return unique([...data.extraSkus, ...ads.map(row => row.sku)]);
-      case '/ad-records': return adRecords(ads, orders, query);
-      case '/ad-records/skus': return unique([...ads,...orders].map(row => row.sku));
-      case '/ad-records/stores': return unique([...ads,...orders].map(row => row.store));
+      case '/ad-records': return adRecords(ads, query);
+      case '/ad-records/skus': return unique(ads.map(row => row.sku));
+      case '/ad-records/stores': return unique(ads.map(row => row.store));
       case '/profit':
-        return ads.filter(row => row.year_month === query.get('month')).map(row => {
-          const quantity = row.organic_sales + row.ad_sales;
-          const gross = quantity * (row.unit_profit || 0);
-          return { ...row, quantity, gross_profit: gross, ad_spend: row.spend, net_profit: gross - row.spend };
+        return ads.filter(row=>!query.get('month')||row.year_month===query.get('month')).map(row=>{
+          const quantity=row.organic_orders==null||row.ad_orders==null?null:row.organic_orders+row.ad_orders;
+          const gross=row.organic_gmv==null?null:row.revenue+row.organic_gmv;
+          return {...row,quantity,gross_profit:gross,ad_spend:row.spend,
+            net_profit:gross==null?null:Math.round((gross-row.spend)*100)/100};
         });
       default: throw new Error('测试站不支持该查询');
     }
@@ -195,9 +180,9 @@ window.previewData = (() => {
     gmv: ['产品收入(USD)', '产品收入', '销售额(USD)', 'product revenue', 'item revenue', 'ingreso por producto', 'sales'],
     impressions: ['曝光', '曝光量', 'impressions'], clicks: ['点击', '点击量', 'clicks'],
     cpc_usd: ['CPC(USD)', 'CPC(US)', 'CPC'], budget_usd: ['预算', 'budget'],
-    organic_sales: ['自然销量', '自然订单'], ad_sales: ['广告销量', '广告订单'],
-    spend: ['花费(US)', '花费(USD)', '花费', '广告花费', 'spend'],
-    revenue: ['收入(US)', '收入(USD)', '收入', '销售额', '广告销售额', 'revenue'],
+    organic_sales: ['自然销量'], ad_sales: ['广告销量'], organic_orders:['自然订单'], ad_orders:['广告订单','订单'], organic_gmv:['自然GMV','自然销售额','自然销售额(USD)'],
+    spend: ['花费($)','花费(US)', '花费(USD)', '花费', '广告花费', 'spend'],
+    revenue: ['销售额($)','收入(US)', '收入(USD)', '收入', '销售额', '广告销售额', 'revenue'],
     unit_profit: ['单件利润'], problem: ['问题'], action: ['调整动作'], note: ['运营感受'],
   };
   const normalize = value => String(value ?? '').toLowerCase().replace(/\s+/g, '').replace(/（/g, '(').replace(/）/g, ')');
@@ -258,6 +243,7 @@ window.previewData = (() => {
           for (const field of ['impressions', 'clicks', 'cpc_usd', 'budget_usd', 'organic_sales', 'ad_sales', 'spend', 'revenue']) {
             record[field] = numeric(row[field]);
           }
+          for(const k of ['ad_orders','organic_orders','organic_gmv'])if(row[k]!=null&&row[k]!=='')record[k]=numeric(row[k]);
           if (row.unit_profit !== undefined) record.unit_profit = numeric(row.unit_profit);
           for (const field of ['note', 'problem', 'action']) record[field] = String(row[field] ?? '');
         }

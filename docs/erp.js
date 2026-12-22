@@ -20,7 +20,7 @@
   /* ═══════════════════════════════════════════════════════
      标题映射
      ═══════════════════════════════════════════════════════ */
-  const logisticsTitles = { 'shop-admin':'店铺管理', profit: '利润表',
+  const logisticsTitles = {listing:'LISTING 配对表', 'shop-admin':'店铺管理', profit: '利润表',
     ...{"freight":"物流费用","ml-orders":"美客多下单","warehouse":"海外仓库存","dispatch":"送仓时间表"},
     'dashboard': '全链路经营总览',
     'create': '创建货件',
@@ -37,7 +37,7 @@
     'ad-manage': '数据导入',
   };
 
-  const logisticsEyebrows = { profit: '经营',
+  const logisticsEyebrows = {listing:'基础数据', profit: '经营',
     'dashboard': '平均头程费.xlsx',
     'create': '新建记录',
     'tracking': '物流时效',
@@ -248,6 +248,7 @@
       if (target) target.classList.add('active');
       if (logFilters) logFilters.style.display = (viewId === 'profit' || target?.matches('.flow-page,.admin-page')) ? 'none' : '';
 
+      if (viewId === 'listing') listing.render().catch(e=>showToast(e.message,'error'));
       if (viewId === 'shop-admin') shopDirectory.render(viewId);
       if (viewId === 'profit') window.showProfit(); // 更新物流相关的 UI
       const backBtn = $('#back-to-list');
@@ -289,7 +290,7 @@
       document.head.appendChild(cssLink);
 
       // 2. 动态加载广告JS（做 $ 函数隔离）
-      const resp = await fetch('./ad-system.js?v=preview-ae8b9ef', { cache: 'no-store' });
+      const resp = await fetch('./ad-system.js?v=listing2', { cache: 'no-store' });
       if (!resp.ok) throw new Error('加载广告JS失败');
       let code = await resp.text();
 
@@ -535,7 +536,7 @@
     const view = query.get('view');
     if (!window.erpOpenShipment(query.get('createdShipment'), true) &&
         !window.erpOpenShipment(query.get('shipment')) &&
-        (Object.hasOwn(embeddedViews, view) || Object.hasOwn(logisticsTitles, view) || view === 'ad-detail')) {
+        (Object.hasOwn(embeddedViews, view) || Object.hasOwn(logisticsTitles, view) || view === 'ad-detail' || view === 'ad-profit')) {
       switchView(view);
     }
 

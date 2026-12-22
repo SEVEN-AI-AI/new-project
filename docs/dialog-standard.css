@@ -52,3 +52,21 @@ html body button:is([data-edit],[data-toggle],[data-flow])+button {margin-inline
 #ad-detail .panel {min-width:0;max-width:100%}
 @media(max-width:1050px){#ad-detail #ad-detail-kpis {grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:1350px){#ad-detail .kpi-copy small {grid-row:3;grid-column:1;justify-self:start;margin-top:2px}}
+#listing .panel {padding:20px}
+#listing .product-actions {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#listing .product-actions input[type=search] {width:min(100%,310px)}
+#listing .product-actions select {width:138px}
+#listing .ad-context {color:#62748b;margin:14px 0}
+#listing dialog {width:min(450px,92vw)}
+#listing form {display:grid;gap:16px;padding:20px}
+#listing form label {display:grid;gap:6px}
+#listing form .product-actions {justify-content:flex-end}
+#listing [role=alert] {color:#c04434}
+#listing table,#ad-profit #profit-table {table-layout:auto;white-space:nowrap;width:100%}
+#listing .table-wrap {max-height:65vh;overflow:auto}
+#listing th {position:sticky;top:0;background:#eef4ff}
+#listing .ghost-btn,#listing .primary-btn {white-space:nowrap}
+.listing-warning {margin-bottom:12px}
+.listing-warning[hidden] {display:none}
+#ad-detail #ad-records-table td.ad-name {max-width:180px}
+.listing-check {display:flex;flex-wrap:wrap;gap:8px 24px;background:#eff6ff;color:#28558b;border-radius:8px;font-size:13px;padding:12px 16px;margin-bottom:14px}

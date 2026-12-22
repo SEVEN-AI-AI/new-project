@@ -9,14 +9,14 @@ const $$ = (s, p = document) => [...p.querySelectorAll(s)];
 
 
 const profitColumns = [
-  { label: '\u65e5\u671f', render: r => `<td><strong>${Utils.fmtDate(r.date)}</strong></td>` },
-  { label: 'SKU', render: r => `<td><strong>${r.sku}</strong></td>` },
-  { label: '\u603b\u8ba2\u5355\u91cf', className: 'num-cell', render: r => `<td class="num-cell">${Utils.fmtNum(r.quantity)}</td>` },
-  { label: '\u5355\u4ef6\u5229\u6da6', className: 'num-cell', render: r => `<td class="num-cell editable" data-field="unit_profit"><span class="cell-value">${Number(r.unit_profit || 0).toFixed(4)}</span></td>` },
-  { label: '\u5229\u6da6\u603b\u989d(US)', className: 'num-cell', render: r => `<td class="num-cell">${Utils.fmtNum(r.gross_profit, 2)}</td>` },
-  { label: '\u5e7f\u544a\u8d39(US)', className: 'num-cell', render: r => `<td class="num-cell">${Utils.fmtNum(r.ad_spend, 2)}</td>` },
-  { label: '\u76c8\u4e8f(US)', className: 'num-cell', render: r => `<td class="num-cell ${Number(r.net_profit || 0) < 0 ? 'danger-text' : ''}">${Utils.fmtNum(r.net_profit, 2)}</td>` },
-];
+  ['日期','date'],['店铺','store'],['SKU','sku'],['广告订单','ad_orders'],['自然订单','organic_orders'],
+  ['总订单量','quantity'],['广告 GMV($)','revenue'],['自然 GMV($)','organic_gmv'],['总 GMV($)','gross_profit'],
+  ['广告费($)','ad_spend'],['单品利润($)','net_profit']
+].map(([label,key],i)=>({label,render:r=>{
+  const value=r[key];
+  const text=value==null?'—':i<3?previewData.escape(value):i<6?Utils.fmtNum(value):Number(value).toFixed(2);
+  return '<td>'+text+'</td>';
+}}));
 
 const detailColumns = [
   { label: '\u65e5\u671f', render: r => `<td><strong>${Utils.fmtDate(r.date)}</strong></td>` },
@@ -726,8 +726,9 @@ const Profit = {
     await this.loadRows();
     this.bindChartToggle();
     this.renderKpis();
-    this.renderChart();
-    this.renderTopChart();
+    if(this.rows.some(r=>r.net_profit==null)){
+      $('#profit-chart').textContent=$('#profit-top-chart').textContent='自然 GMV 不完整，暂不绘制利润。';
+    }else{this.renderChart();this.renderTopChart();}
     this.renderTable();
   },
 
@@ -757,40 +758,33 @@ const Profit = {
     if (note) {
       const mode = $('#filter-range')?.value || App.state.dateRangeMode;
       note.textContent = this.chartMode === 'summary'
-        ? (mode === 'today' ? '按SKU汇总展示今日盈亏(US)' : '按日期汇总展示最终盈亏(US)')
+        ? (mode === 'today' ? '按SKU汇总展示今日盈亏(US)' : '按日期汇总展示单品利润(US)')
         : '按日期分组展示SKU盈利明细(US)';
     }
   },
 
   async loadRows() {
-    const filtered = App.getFilteredData(null, App.state.currentMonth);
-    const selectedSkus = App.getSelectedSkus();
-    const pairs = new Map();
-    filtered.forEach(r => pairs.set(`${r.sku}|${r.year_month}`, { sku: r.sku, month: r.year_month }));
-    if (!pairs.size && App.state.currentMonth) {
-      selectedSkus.forEach(sku => pairs.set(`${sku}|${App.state.currentMonth}`, { sku, month: App.state.currentMonth }));
-    }
-
-    const batches = await Promise.all([...pairs.values()].map(p =>
-      apiGet(`/profit?sku=${encodeURIComponent(p.sku)}&month=${encodeURIComponent(p.month)}`)
-    ));
-    this.rows = batches.flat().filter(r => !App.state.currentStore || r.store === App.state.currentStore)
-      .filter(r => selectedSkus.includes(r.sku))
-      .filter(r => App.isDateInRange(r.date, r.date?.slice(0, 7)))
-      .sort((a, b) => b.date.localeCompare(a.date) || a.sku.localeCompare(b.sku));
+    await App.loadMetadata();
+    await App.loadAllData();
+    const selected = App.getSelectedSkus();
+    this.rows = (await apiGet('/profit')).filter(r =>
+      (!App.state.currentStore || r.store === App.state.currentStore) &&
+      selected.includes(r.sku) && App.isDateInRange(r.date,App.state.currentMonth))
+      .sort((a,b)=>b.date.localeCompare(a.date)||a.sku.localeCompare(b.sku));
   },
 
   renderKpis() {
-    const qty = Utils.sum(this.rows, 'quantity');
-    const gross = Utils.sum(this.rows, 'gross_profit');
+    const qty = this.rows.some(r=>r.quantity==null)?null:Utils.sum(this.rows, 'quantity');
+    const complete=this.rows.every(r=>r.gross_profit!=null);
+    const gross = complete?Utils.sum(this.rows, 'gross_profit'):null;
     const spend = Utils.sum(this.rows, 'ad_spend');
-    const net = Utils.sum(this.rows, 'net_profit');
+    const net = complete?Utils.sum(this.rows, 'net_profit'):null;
     const kpiBox = $('#profit-kpis');
     if (!kpiBox) return;
     kpiBox.innerHTML = [
-      { icon: '&#x1F4B5;', label: '利润总额(US)', value: Utils.fmtNum(gross, 2) },
+      { icon: '&#x1F4B5;', label: '总 GMV(US)', value: Utils.fmtNum(gross, 2) },
       { icon: '&#x1F4B0;', label: '广告费(US)', value: Utils.fmtNum(spend, 2) },
-      { icon: '&#x1F4C8;', label: '最终盈亏(US)', value: Utils.fmtNum(net, 2), danger: net < 0 },
+      { icon: '&#x1F4C8;', label: '单品利润(US)', value: Utils.fmtNum(net, 2), danger: net < 0 },
       { icon: '&#x1F6D2;', label: '总订单量', value: Utils.fmtNum(qty) },
     ].map(k => `<div class="kpi profit-kpi-card"><div class="kpi-icon">${k.icon}</div><div class="kpi-copy"><span>${k.label}</span><strong class="${k.danger ? 'danger' : ''}">${k.value}</strong></div></div>`).join('');
   },
@@ -895,35 +889,7 @@ const Profit = {
     if (!table) return;
     table.innerHTML = `
       ${renderTableHead(profitColumns)}
-      <tbody>${this.rows.map(r => renderTableRow(profitColumns, r, ` data-sku="${r.sku}" data-store="${r.store}" data-date="${r.date}"`)).join('')}</tbody>`;
-    table.querySelectorAll('td.editable').forEach(td => td.addEventListener('dblclick', () => this.editProfit(td)));
-  },
-
-  editProfit(td) {
-    const currentValue = td.querySelector('.cell-value').textContent;
-    td.classList.add('editing');
-    td.innerHTML = `<input type="number" step="any" value="${currentValue.replace(/,/g, '')}" />`;
-    const input = td.querySelector('input');
-    input.focus();
-    input.select();
-    const save = async () => {
-      const row = td.closest('tr');
-      const date = row.dataset.date;
-      const sku = row.dataset.sku || App.state.currentSku;
-      const unitProfit = input.value.trim() === '' ? 0 : parseFloat(input.value);
-      try {
-        await apiPut('/profit', { sku, date, store: row.dataset.store, unit_profit: unitProfit });
-        showToast('已保存', 'success');
-      } catch (e) {
-        showToast('保存失败', 'error');
-      }
-      await this.render();
-    };
-    input.addEventListener('blur', save);
-    input.addEventListener('keydown', e => {
-      if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
-      if (e.key === 'Escape') this.render();
-    });
+      <tbody>${this.rows.map(r=>renderTableRow(profitColumns,r)).join('')||'<tr><td colspan="11">暂无可核算的 SKU，请检查配对和日期筛选。</td></tr>'}</tbody>`;
   },
 };
 
