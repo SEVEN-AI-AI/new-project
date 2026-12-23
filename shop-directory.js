@@ -32,5 +32,34 @@ window.shopDirectory = (() => {
     root.querySelector('[data-new]').onclick=()=>openShop();
     root.querySelectorAll('[data-edit]').forEach(btn=>btn.onclick=()=>openShop(state.shops[btn.dataset.edit]));
   }
-  return {identity:value=>find(value,state.shops)?.code||value,active:value=>find(value,state.shops)?.active!==false,platform:(value,fallback)=>find(value,state.shops)?.platform||fallback||'美客多',codes:()=>state.shops.filter(s=>s.active).map(s=>s.code),names:()=>state.shops.filter(s=>s.active).map(s=>s.name),platforms:()=>state.platforms,render};
+  return {identity:value=>find(value,state.shops)?.code||value,active:value=>find(value,state.shops)?.active===true,name:value=>find(value,state.shops)?.name||"",same:(a,b)=>!!find(a,state.shops)&&find(a,state.shops)===find(b,state.shops),platform:(value,fallback)=>find(value,state.shops)?.platform||fallback||'美客多',codes:()=>state.shops.filter(s=>s.active).map(s=>s.code),names:()=>state.shops.filter(s=>s.active).map(s=>s.name),platforms:()=>state.platforms,render};
+})();
+
+// Daily reference rates from the same ECB observation for CNY, MXN and USD.
+window.erpFx=(()=>{
+ const key='erp.ecb.rates.v1';
+ let data={},busy;
+ try{data=JSON.parse(localStorage.getItem(key)||'{}')}catch{}
+ function at(day='9999-12-31'){
+   const date=Object.keys(data).filter(d=>d<=day).sort().at(-1);
+   return date?{...data[date],date}:null;
+ }
+ async function update(){
+   if(busy)return busy;
+   busy=(async()=>{
+     try{
+       const res=await fetch('https://123.57.145.157/erp-rates.json',{cache:'no-cache',signal:AbortSignal.timeout(7000)});
+       if(!res.ok)return;
+       const incoming=await res.json();
+       const valid=Object.entries(incoming).filter(([d,r])=>/^\d{4}-\d\d-\d\d$/.test(d)&&Number.isFinite(r.usd)&&Number.isFinite(r.cny)&&r.cny>0&&r.usd>0);
+       const prev=at()?.date;
+       Object.assign(data,Object.fromEntries(valid));
+       if(prev!==at()?.date)window.dispatchEvent(new Event('erp-rates'));
+       localStorage.setItem(key,JSON.stringify(data));
+     }catch{}finally{busy=null}
+   })();
+   return busy;
+ }
+ update();setInterval(update,3600000);
+ return {at,update};
 })();

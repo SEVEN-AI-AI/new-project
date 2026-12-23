@@ -89,7 +89,7 @@
         }
         for (const script of source.querySelectorAll('script[src]')) {
           const src = new URL(script.getAttribute('src'), url);
-          if (src.pathname.endsWith('/shipment-data.js')) continue;
+          if (src.pathname.endsWith('/shipment-data.js') || (window.shopDirectory && src.pathname.endsWith('/shop-directory.js'))) continue;
           await loadScript(src);
         }
       })().catch(error => {
@@ -284,11 +284,11 @@
       // 1. 动态加载广告CSS
       const cssLink = document.createElement('link');
       cssLink.rel = 'stylesheet';
-      cssLink.href = './ad-system.css?v=V1.0';
+      cssLink.href = './ad-system.css?v=fx101';
       document.head.appendChild(cssLink);
 
       // 2. 动态加载广告JS（做 $ 函数隔离）
-      const resp = await fetch('./erp-ads.js?v=V1.0', { cache: 'no-store' });
+      const resp = await fetch('./erp-ads.js?v=fx101', { cache: 'no-store' });
       if (!resp.ok) throw new Error('加载广告JS失败');
       let code = await resp.text();
 

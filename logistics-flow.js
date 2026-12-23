@@ -35,6 +35,7 @@
   const option=(v,t,sel)=>`<option value="${h(v)}" ${String(v)===String(sel)?"selected":""}>${h(t)}</option>`;
   const options=(arr,v)=>unique(arr).sort().map(x=>option(x,x,v)).join("");
   const filter=(k,label,arr,v)=>`<select aria-label="${label}" data-filter="${k}">${option("",label,v)}${options(arr,v)}</select>`;
+  const shopField=(k,v)=>'<label>店铺<select required name="'+k+'"><option value="">请选择已启用店铺</option>'+shopDirectory.names().map(x=>option(x,x,shopDirectory.name(v))).join('')+'</select></label>';
   const field=(label,k,v="",type="text",extra="required")=>`<label>${label}<input name="${k}" type="${type}" value="${h(v)}" ${extra}></label>`;
   const qty=(label,v,k="qty",min=1)=>field(label,k,v,"number","required min="+min+" step=1");
   const select=(label,k,html)=>`<label>${label}<select required name="${k}">${html}</select></label>`;
@@ -95,7 +96,7 @@
     return (!provider||r.provider===provider)&&(!masterId||r.masterId===masterId)&&(!search||[r.masterId,r.trackingNo,r.customerOrderNo,r.platformShipmentNo,r.orderDate,...db.lines.filter(l=>l.ticket===r.id).flatMap(l=>[l.ship,l.sku,l.batch]),...(r.declarationItems||[]).map(x=>x.sku)].some(x=>keyOf(x).includes(search)));
   }
   function freight(){
-    const rows=all.filter(r=>match(r)&&(!store||r.store===store||db.lines.some(l=>l.ticket===r.id&&l.store===store))&&(!sku||(r.declarationItems||[]).some(x=>x.sku===sku)||db.lines.some(l=>l.ticket===r.id&&l.sku===sku)));
+    const rows=all.filter(r=>match(r)&&(!store||shopDirectory.same(r.store,store)||db.lines.some(l=>l.ticket===r.id&&shopDirectory.same(l.store,store)))&&(!sku||(r.declarationItems||[]).some(x=>x.sku===sku)||db.lines.some(l=>l.ticket===r.id&&l.sku===sku)));
     const status=r=>db.payments[r.id]?"已付款":r.costTotal==null?"待补费用":"待付款";
     const bills=rows.filter(r=>!paid||status(r)===paid);
     return stats([["待付款",money(total(rows,r=>status(r)==="待付款"?r.costTotal:0)),"lf-red"],["已付款",money(total(rows,r=>db.payments[r.id]?.amount)),"lf-green"],["待补费用",rows.filter(r=>r.costTotal==null).length+" 票"],["当前列表",bills.length+" 票"]])+
@@ -109,7 +110,7 @@
     return received(l)<l.qty?btn("登记入库","receive",l.id):"";
   }
   function orders(rows){
-    const pending=all.filter(r=>!has(r.id)&&match(r)&&(!store||store===r.store)&&!sku&&(!orderDay||orderDay===r.orderDate));
+    const pending=all.filter(r=>!has(r.id)&&match(r)&&(!store||shopDirectory.same(r.store,store))&&!sku&&(!orderDay||orderDay===r.orderDate));
 
     rows=rows.filter(l=>l.ticket&&(!orderDay||l.date===orderDay));
     return stats([["货件",(pending.length+unique(rows.map(l=>l.ticket)).length)+" 票"],["下单数量",total(rows,l=>l.qty)],["累计实收",total(rows,received)],["实际送仓",total(rows,sent),"lf-sent"]])+
@@ -177,10 +178,10 @@
     if(!page)return;
     const id=page.id, bill=id==="freight", cal=id==="dispatch";
     search=keyOf($("#global-search").value);
-    const rows=db.lines.filter(l=>shopDirectory.active(l.store)&&(!store||store===l.store)&&(!sku||l.sku===sku)&&(!wh||bill||l.warehouse===wh)&&
+    const rows=db.lines.filter(l=>shopDirectory.active(l.store)&&(!store||shopDirectory.same(l.store,store))&&(!sku||l.sku===sku)&&(!wh||bill||l.warehouse===wh)&&
       (l.ticket?ticket(l.ticket)&&match(ticket(l.ticket)):!provider&&!masterId&&(!search||keyOf(l.sku).includes(search))));
     const controls=[
-      filter("store","全部店铺",[...all.map(r=>r.store),...db.lines.map(l=>l.store)],store),
+      filter("store","全部店铺",shopDirectory.names(),store),
       filter("sku","全部 SKU",[...all.flatMap(r=>r.declarationItems||[]),...db.lines].map(l=>l.sku),sku),
       filter("provider","全部货代",all.map(r=>r.provider),provider),
       filter("master","总 Shipment ID",all.map(r=>r.masterId),masterId),
@@ -212,7 +213,7 @@
   const newLine=(data)=>({id:uid(),receipts:[],ship:"",price:null,...data});
   function push(r){
     const items=r.declarationItems?.length?r.declarationItems:[{quantity:r.quantity||r.cost?.qty}];
-    const fields=items.map((x,i)=>`<div class="lf-fields">${field("SKU","sku"+i,x.sku)}${qty("数量",x.quantity,"qty"+i)}${field("店铺","store"+i,r.store)}${field("平台 Shipment ID","ship"+i,items.length===1?r.platformShipmentNo:"","text","")}</div>`).join("");
+    const fields=items.map((x,i)=>`<div class="lf-fields">${field("SKU","sku"+i,x.sku)}${qty("数量",x.quantity,"qty"+i)}${shopField("store"+i,r.store)}${field("平台 Shipment ID","ship"+i,items.length===1?r.platformShipmentNo:"","text","")}</div>`).join("");
     open("补充货件 SKU · "+shipmentDisplayNo(r),'<div class="lf-fields">'+field("下单日期","date",r.orderDate||today(),"date")+field("批次","batch",r.masterId||r.orderDate||today())+field("海外仓","warehouse","墨西哥海外仓")+'</div><div id="lf-items">'+fields+'</div>'+btn("＋ 增加 SKU","more"),"保存明细",(f,form)=>{
       if(has(r.id))return "已下推";
       let lines=[...form.querySelectorAll("#lf-items .lf-fields")].map((el,i)=>{
@@ -277,8 +278,8 @@
     });
   }
   function addSku(){
-    const stores=unique([...all.map(r=>r.store),...db.lines.map(x=>x.store)]);
-    open("手动增加 SKU",field("店铺","store",store||stores[0],"text",'required list="store-options"')+field("SKU","sku",sku,"text",'required list="lf-skus"')+'<datalist id="lf-skus">'+options([...all.flatMap(r=>r.declarationItems||[]),...db.lines].map(x=>x.sku))+'</datalist>'+field("海外仓","warehouse",wh||"墨西哥海外仓")+field("期初时间","when",dateTime(),"datetime-local")+qty("期初在库件数",0,"qty",0),"添加",f=>{
+
+    open("手动增加 SKU",shopField("store",store)+field("SKU","sku",sku,"text",'required list="lf-skus"')+'<datalist id="lf-skus">'+options([...all.flatMap(r=>r.declarationItems||[]),...db.lines].map(x=>x.sku))+'</datalist>'+field("海外仓","warehouse",wh||"墨西哥海外仓")+field("期初时间","when",dateTime(),"datetime-local")+qty("期初在库件数",0,"qty",0),"添加",f=>{
       if(!f.sku||!f.warehouse||!f.store)return "请补齐 SKU、店铺与仓库。";
       const x=newLine({...f,qty:+f.qty,date:f.when.slice(0,10),batch:"手工期初",ticket:"",receipts:+f.qty?[{when:f.when,qty:+f.qty}]:[]});
       if(group(x).length)return "该 SKU 在相同店铺和仓库已有记录，请使用恢复行或直接安排送仓。";
@@ -427,7 +428,7 @@
       case "push":push(r);break;
       case "more":{
         const target=$("#lf-items"),i=target.children.length;
-        target.insertAdjacentHTML("beforeend",'<div class="lf-fields">'+field("SKU","sku"+i)+qty("数量",1,"qty"+i)+field("店铺","store"+i,target.querySelector('[name=store0]').value)+field("平台 Shipment ID","ship"+i,"","text","")+'</div>');break;
+        target.insertAdjacentHTML("beforeend",'<div class="lf-fields">'+field("SKU","sku"+i)+qty("数量",1,"qty"+i)+shopField("store"+i,target.querySelector('[name=store0]').value)+field("平台 Shipment ID","ship"+i,"","text","")+'</div>');break;
       }
       case "orders":clear();window.navigateERP("ml-orders");open("本票下单明细",table(["店铺","SKU","数量","平台 Shipment ID"],db.lines.filter(x=>x.ticket===id).map(x=>tr([h(x.store),item(x),x.qty,h(x.ship)]))));break;
       case "line":editLine(l);break;

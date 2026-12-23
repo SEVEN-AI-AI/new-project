@@ -464,9 +464,9 @@ const App = {
   populateStoreFilter() {
     const storeSelect = $('#filter-store');
     if (!storeSelect) return;
-    this.state.stores = [...new Set(this.state.allData.map(row => this.getRowStore(row)).filter(Boolean))].sort();
+    this.state.stores = shopDirectory.names();
     storeSelect.innerHTML = '<option value="">\u5168\u90e8\u5e97\u94fa</option>' + this.state.stores.map(store =>
-      `<option value="${store}">${store}</option>`
+      `<option value="${escapeHtml(store)}">${escapeHtml(store)}</option>`
     ).join('');
     storeSelect.value = this.state.currentStore || '';
   },
@@ -777,12 +777,12 @@ const Profit = {
     select.replaceChildren(new Option('全部 SKU','__all__'),...skus.map(v=>new Option(v,v)));
     if(skus.includes(chosen))select.value=chosen;
     const stores=$('#filter-store');
-    stores.replaceChildren(new Option('全部店铺',''),...[...new Set(all.map(r=>r.store))].map(v=>new Option(v,v)));
+    stores.replaceChildren(new Option('全部店铺',''),...shopDirectory.names().map(v=>new Option(v,v)));
     if([...stores.options].some(o=>o.value===App.state.currentStore))stores.value=App.state.currentStore;
     else App.state.currentStore='';
     const latest=all.filter(r=>r.orders!=null).map(r=>r.date).sort().at(-1);
     const custom=$('#filter-range').value==='today'&&latest;
-    this.rows=all.filter(r=>(!stores.value||r.store===stores.value)&&
+    this.rows=all.filter(r=>(!stores.value||shopDirectory.same(r.store,stores.value))&&
       (select.value==='__all__'||select.value===r.sku)&&
       (custom?r.date===latest:App.isDateInRange(r.date,App.state.currentMonth)))
       .sort((a,b)=>b.date.localeCompare(a.date)||a.sku.localeCompare(b.sku));

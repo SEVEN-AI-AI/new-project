@@ -142,6 +142,7 @@ window.erpData = (() => {
   }
 
   async function dailyProfit(batch,ads){
+    await erpFx.update();
     const pricing=window.dailyPriceLookup(),map=await listing.orderResolver();
     const rows=new Map(),coverage=new Set();
     const key=r=>JSON.stringify([r.store,r.date,r.paired,r.sku]);
@@ -190,7 +191,7 @@ window.erpData = (() => {
     const store = query.get('store');
     const sku = query.get('sku');
     const date = query.get('date') || today;
-    const byStore = row => shopDirectory.active(row.store) && (!store || row.store === store);
+    const byStore = row => shopDirectory.active(row.store) && (!store || shopDirectory.same(row.store,store));
     const batch=path.startsWith('/dashboard/')||path==='/profit'?await orderBatch():null;
     for(const group of batch||[]){
       data.orders=data.orders.filter(r=>r.store===group.store&&r.date!==group.date).concat(aggregateOrders(group.paid));
