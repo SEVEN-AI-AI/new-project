@@ -299,19 +299,45 @@ window.showProfit=()=>{
  const pic=r=>r.photo?'<img alt="产品图" src="'+h(r.photo)+'">':'＋ 图片';
  const btn=(k,title,primary=false)=>'<button type="button" data-pick="'+k+'" class="lf-'+(primary?'main':'plain')+'">'+title+'</button>';
  let editing,photo='',revision=0,loading=false,manual=false;
- function dbAction(op,arg){
+ let access='',pending;
+ const env=location.origin==='https://123.57.145.157'?'正式版':'测试版';
+ function unlock(){
+  if(pending)return pending;
+  pending=new Promise((resolve,reject)=>{
+   const dlg=document.createElement('dialog');dlg.className='lf-dialog';
+   dlg.innerHTML='<form method="dialog"><h3>'+env+' · 选品池</h3><p>请输入选品池访问码，仅在本页使用。</p><input type="password" aria-label="选品池访问码" autocomplete="off" required autofocus style="width:100%"><p></p><div class="lf-head"><button type="button" class="lf-plain">取消</button><button class="lf-main" value="ok">确认</button></div></form>';
+   dlg.querySelector('button').onclick=()=>dlg.close();
+   dlg.onclose=()=>{const code=dlg.querySelector('input').value.trim();dlg.remove();pending=null;
+    if(dlg.returnValue==='ok'&&code)resolve(code);else reject(Error('已取消访问'))};
+   document.body.append(dlg);dlg.showModal();
+  });
+  return pending;
+ }
+ async function dbAction(op,row){
+  if(!access)access=await unlock();
+  let res;
+  try{res=await fetch('https://123.57.145.157/api/v1/selection',{method:'POST',cache:'no-store',credentials:'omit',redirect:'error',headers:{'Content-Type':'application/json','Authorization':'Bearer '+access},body:JSON.stringify({op,row}),signal:AbortSignal.timeout(30000)})}
+  catch{throw Error('数据库连接中断，请在选品池核对保存结果。')}
+  if(res.status===401){access='';throw Error('访问码不正确，请核对版本后重试。')}
+  if(res.status===409)throw Error('记录已改变，请刷新选品池后再操作。');
+  if(!res.ok)throw Error(res.status===413?'图片过大，请换用小图。':'数据库操作未完成，请核对输入或稍后再试。');
+  return res.json();
+ }
+ // Read the former browser store only when the user requests migration.
+ async function previousRows(){
+  const key=storageKey+'.selection';
+  if(indexedDB.databases&&!(await indexedDB.databases()).some(d=>d.name===key))return [];
   return new Promise((resolve,reject)=>{
-   const req=indexedDB.open(storageKey+'.selection',1);
-   req.onupgradeneeded=()=>req.result.createObjectStore('pool',{keyPath:'id'});
-   req.onerror=()=>reject(req.error);
+   const req=indexedDB.open(key);
+   req.onupgradeneeded=()=>req.transaction.abort();
+   req.onerror=()=>req.error.name==='AbortError'?resolve([]):reject(req.error);
    req.onsuccess=()=>{
-    const db=req.result,tx=db.transaction('pool',op==='getAll'?'readonly':'readwrite'),store=tx.objectStore('pool');
-    const call=op==='getAll'?store.getAll():store[op](arg);
-    tx.oncomplete=()=>{db.close();resolve(call.result)};
-    tx.onabort=()=>{db.close();reject(tx.error)};
+    const db=req.result,read=db.transaction('pool','readonly').objectStore('pool').getAll();
+    read.onsuccess=()=>resolve(read.result);read.onerror=()=>reject(read.error);db.close();
    };
   });
  }
+
  function field([k,label,u,def],data){
   const val=data[k]??def??'';
   const min=['pack','qty'].includes(k)?1:['price','cny','usd'].includes(k)?0.00000001:0;
@@ -364,14 +390,14 @@ window.showProfit=()=>{
    if(loading){msg.textContent='请等待图片处理完成';return}
    if(!v.name||!Number.isFinite(compute(v)[14])){msg.textContent='请填写产品名称、售价、采购、头程或完整箱规。';return}
    const submit=f.querySelector('[type=submit]');submit.disabled=true;
-   try{await dbAction('put',{id:editing||crypto.randomUUID(),photo,v,time:Date.now()});if(token===revision)window.navigateERP('pick-pool')}
-   catch{msg.textContent='保存失败，请检查浏览器存储空间。';submit.disabled=false}
+   try{await dbAction('put',{id:editing||crypto.randomUUID(),rev:row?.rev||0,photo,v,time:Date.now()});if(token===revision)window.navigateERP('pick-pool')}
+   catch(err){msg.textContent=err.message;submit.disabled=false}
   };
   draw();
  }
  async function list(){
   const token=++revision;
-  pool.innerHTML='<section class="pk-box"><div class="lf-head"><input type="search" placeholder="搜索产品名称" aria-label="搜索产品名称"><span></span>'+btn('new','＋ 新建测算',true)+'</div><div id="pk-list">读取中…</div><p>仅保存在当前浏览器，本页使用保存时的汇率。编辑后可更新汇率。</p></section>';
+  pool.innerHTML='<section class="pk-box"><div class="lf-head"><input type="search" placeholder="搜索产品名称" aria-label="搜索产品名称"><span></span>'+btn('migrate','迁移旧版选品')+btn('lock','锁定')+btn('new','＋ 新建测算',true)+'</div><div id="pk-list">读取中…</div><p>'+env+'服务器数据库 · 本页使用保存时的汇率。编辑后可更新汇率。</p></section>';
   const target=pool.querySelector('#pk-list'),query=pool.querySelector('input');
   try{
    const rows=(await dbAction('getAll')).sort((a,b)=>b.time-a.time);if(token!==revision)return;
@@ -384,13 +410,24 @@ window.showProfit=()=>{
    pool.onclick=async e=>{
     const a=e.target.dataset.pick;if(!a)return;
     const row=rows.find(r=>r.id===e.target.closest('tr')?.dataset.key);
+    if(a==='lock'){access='';pool.onclick=null;target.replaceChildren();window.navigateERP('pick-calc');return}
+    if(a==='migrate'){
+     try{
+      const old=(await previousRows()).filter(x=>!rows.some(r=>r.id===x.id));
+      if(!old.length)return alert('当前浏览器没有待迁移的旧版选品。');
+      if(!confirm('将 '+old.length+' 条旧版选品及图片保存至'+env+'数据库？已有同编号记录不会被覆盖。'))return;
+      for(const x of old)await dbAction('put',x);
+      list();
+     }catch(err){alert(err.message)}
+     return;
+    }
     if(a==='new'||a==='edit'){window.navigateERP('pick-calc');if(row)form(row);window.scrollTo(0,0)}
     if(a==='remove'&&row&&confirm('从选品池删除「'+row.v.name+'」？')){
-     try{await dbAction('delete',row.id);rows.splice(rows.indexOf(row),1);draw()}catch{alert('删除失败，请重试')}
+     try{await dbAction('delete',{id:row.id,rev:row.rev});rows.splice(rows.indexOf(row),1);draw()}catch(err){alert(err.message)}
     }
    };
    draw();
-  }catch{target.textContent='选品池读取失败，请检查浏览器存储权限。'}
+  }catch(err){if(token!==revision)return;target.innerHTML=h(err.message)+' '+btn('retry','重新连接');pool.onclick=e=>{if(e.target.dataset.pick==='retry')list();if(e.target.dataset.pick==='new')window.navigateERP('pick-calc')}}
  }
  window.pickView=id=>{
   revision++;calcPage.replaceChildren();pool.replaceChildren();photo='';
