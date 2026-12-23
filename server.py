@@ -18,7 +18,10 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE_DIR, "ad_data.db")
 EXCEL_DIR = BASE_DIR
 
+from selection_api import selection
+
 app = Flask(__name__)
+app.register_blueprint(selection)
 app.config['JSON_AS_ASCII'] = False  # 支持中文JSON响应
 
 STORE_CANONICAL = "\u8de8\u58831\u5e97"
