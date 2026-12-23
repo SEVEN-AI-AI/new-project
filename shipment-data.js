@@ -1,10 +1,9 @@
 const baseShipments = [];
 const costRows = [];
-
-const storageKey = "erp.clean1.logistics.customShipments.v2";
-const editedBaseKey = "erp.clean1.logistics.editedBaseShipments.v1";
-const deletedBaseKey = "erp.clean1.logistics.deletedBaseShipments.v1";
-const productCatalogDatabaseName = "erp-clean1-product-catalog";
+const storageKey = "erp.v1.logistics.customShipments.v2";
+const editedBaseKey = "erp.v1.logistics.editedBaseShipments.v1";
+const deletedBaseKey = "erp.v1.logistics.deletedBaseShipments.v1";
+const productCatalogDatabaseName = "erp.v1.product-catalog";
 
 function readShipmentList(key) {
   return JSON.parse(localStorage.getItem(key) || "[]");

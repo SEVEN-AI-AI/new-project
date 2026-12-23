@@ -1,5 +1,5 @@
 ﻿/**
- * 美客多ERP系统 - 统一逻辑层
+ * 美客多ERP系统 V1.0 - 统一逻辑层
  * 模块路由切换、广告模块动态加载、文件选择器、一级菜单折叠
  */
 
@@ -20,7 +20,7 @@
   /* ═══════════════════════════════════════════════════════
      标题映射
      ═══════════════════════════════════════════════════════ */
-  const logisticsTitles = { profit: '利润表',
+  const logisticsTitles = {listing:'LISTING 配对表', 'shop-admin':'店铺管理', profit: '利润表',
     ...{"freight":"物流费用","ml-orders":"美客多下单","warehouse":"海外仓库存","dispatch":"送仓时间表"},
     'dashboard': '全链路经营总览',
     'create': '创建货件',
@@ -34,10 +34,9 @@
     'ad-dashboard': '店铺经营总览',
     'ad-profit': '每日盈利表',
     'ad-detail': '单品广告诊断',
-    'ad-manage': '数据导入',
   };
 
-  const logisticsEyebrows = { profit: '经营',
+  const logisticsEyebrows = {listing:'基础数据', profit: '经营',
     'dashboard': '平均头程费.xlsx',
     'create': '新建记录',
     'tracking': '物流时效',
@@ -54,9 +53,8 @@
 
   const embeddedViews = {
     products: '产品表',
-    'store-overview': '整体店铺数据',
+    'store-overview': '店铺看板',
     'store-orders': '订单明细',
-    'store-import': '订单明细导入',
   };
 
   const embeddedPages = new Map();
@@ -124,7 +122,7 @@
     const avatar = $('#header-avatar');
     avatar.style.background = avatar.style.boxShadow = '';
     avatar.textContent = 'E';
-    $('#page-eyebrow').textContent = name === 'products' ? '基础数据' : '店铺管理';
+    $('#page-eyebrow').textContent = name === 'products' ? '基础数据' : viewId === 'store-orders' ? '订单' : '店铺';
     $('#view-title').textContent = embeddedViews[viewId];
     activeNav(viewId);
     panel.setAttribute('aria-busy', 'true');
@@ -169,7 +167,7 @@
       adModule.classList.add('active');
       // 筛选器切换
       if (logFilters) logFilters.style.display = 'none';
-      if (adFilters) adFilters.style.display = '';
+      if (adFilters) adFilters.style.display = viewId === 'ad-detail' ? 'none' : '';
       // 头像颜色
       headerAvatar.style.background = 'var(--ad-gradient)';
       headerAvatar.style.boxShadow = '0 10px 22px rgba(124, 58, 237, 0.28)';
@@ -228,7 +226,7 @@
     // Route inside the ads module.
     if (isAdView && state.currentModule === 'ads') {
       if (logFilters) logFilters.style.display = 'none';
-      if (adFilters) adFilters.style.display = '';
+      if (adFilters) adFilters.style.display = viewId === 'ad-detail' ? 'none' : '';
       if (!state.adLoaded || !state.adInitDone || !window._adApp) {
         state.pendingAdView = viewId;
       } else {
@@ -246,8 +244,10 @@
       $$('.logistics-module').forEach(v => v.classList.remove('active'));
       const target = $(`#${viewId}`);
       if (target) target.classList.add('active');
-      if (logFilters) logFilters.style.display = (viewId === 'profit' || target?.classList.contains('flow-page')) ? 'none' : '';
+      if (logFilters) logFilters.style.display = (viewId === 'profit' || target?.matches('.flow-page,.admin-page')) ? 'none' : '';
 
+      if (viewId === 'listing') listing.render().catch(e=>showToast(e.message,'error'));
+      if (viewId === 'shop-admin') shopDirectory.render(viewId);
       if (viewId === 'profit') window.showProfit(); // 更新物流相关的 UI
       const backBtn = $('#back-to-list');
       if (backBtn) backBtn.hidden = viewId !== 'create';
@@ -284,11 +284,11 @@
       // 1. 动态加载广告CSS
       const cssLink = document.createElement('link');
       cssLink.rel = 'stylesheet';
-      cssLink.href = './ad-system.css?v=2026052001';
+      cssLink.href = './ad-system.css?v=V1.0';
       document.head.appendChild(cssLink);
 
       // 2. 动态加载广告JS（做 $ 函数隔离）
-      const resp = await fetch('./ad-system.js?v=2026052001', { cache: 'no-store' });
+      const resp = await fetch('./erp-ads.js?v=V1.0', { cache: 'no-store' });
       if (!resp.ok) throw new Error('加载广告JS失败');
       let code = await resp.text();
 
@@ -376,33 +376,6 @@
   /* ═══════════════════════════════════════════════════════
      文件选择器
      ═══════════════════════════════════════════════════════ */
-  function initFilePicker() {
-    const browseBtn = $('#btn-browse');
-    const fileInput = $('#import-file');
-    const pathInput = $('#import-path');
-
-    if (!browseBtn || !fileInput || !pathInput) return;
-
-    browseBtn.addEventListener('click', () => fileInput.click());
-
-    fileInput.addEventListener('change', () => {
-      if (fileInput.files.length > 0) {
-        const file = fileInput.files[0];
-        const fullPath = file.path || file.name;
-        if (fullPath.includes(':') || fullPath.includes('/')) {
-          pathInput.value = fullPath;
-        } else {
-          const dir = pathInput.value.trim();
-          if (dir && (dir.endsWith('\\') || dir.endsWith('/'))) {
-            pathInput.value = dir + file.name;
-          } else {
-            pathInput.value = file.name;
-          }
-        }
-        showToast(`已选择: ${pathInput.value}`, 'success');
-      }
-    });
-  }
 
   /* ═══════════════════════════════════════════════════════
      刷新按钮
@@ -490,7 +463,6 @@
     });
 
     // 初始化文件选择器
-    initFilePicker();
 
     // 初始化刷新按钮
     initRefreshBtn();
@@ -534,7 +506,7 @@
     const view = query.get('view');
     if (!window.erpOpenShipment(query.get('createdShipment'), true) &&
         !window.erpOpenShipment(query.get('shipment')) &&
-        (Object.hasOwn(embeddedViews, view) || Object.hasOwn(logisticsTitles, view))) {
+        (Object.hasOwn(embeddedViews, view) || Object.hasOwn(logisticsTitles, view) || view === 'ad-detail' || view === 'ad-profit')) {
       switchView(view);
     }
 
@@ -548,7 +520,3 @@
     init();
   }
 })();
-
-
-
-

@@ -27,7 +27,7 @@
   const stock = l=>received(l)-sent(l);
   const free = l=>stock(l)-held(l);
   const rowKey = l=>JSON.stringify([l.store,l.sku,l.warehouse]);
-  const group = l=>db.lines.filter(x=>rowKey(x)===rowKey(l));
+  const group = l=>db.lines.filter(x=>shopDirectory.active(x.store)&&rowKey(x)===rowKey(l));
   const sameMaster = r=>rawShipments().filter(t=>t.masterId===r.masterId);
   const btn=(title,action,id="",cls="link")=>`<button type="button" class="lf-${cls}" data-flow="${action}" data-key="${h(id)}">${h(title)}</button>`;
   const master=r=>r.masterId?btn(r.masterId+" · "+sameMaster(r).length+" 票","master",r.id):"—";
@@ -99,25 +99,46 @@
     const status=r=>db.payments[r.id]?"已付款":r.costTotal==null?"待补费用":"待付款";
     const bills=rows.filter(r=>!paid||status(r)===paid);
     return stats([["待付款",money(total(rows,r=>status(r)==="待付款"?r.costTotal:0)),"lf-red"],["已付款",money(total(rows,r=>db.payments[r.id]?.amount)),"lf-green"],["待补费用",rows.filter(r=>r.costTotal==null).length+" 票"],["当前列表",bills.length+" 票"]])+
-    table(["物流单号 / 客户单号","总 Shipment ID","货代","店铺","总方数","账单方数","单价 / 方","整票应付","付款状态","分摊 / 件","SKU 下单"],bills.map(r=>tr([
+    table(["物流单号 / 客户单号","总 Shipment ID","货代","店铺","总方数","账单方数","单价 / 方","整票应付","付款状态","分摊 / 件"],bills.map(r=>tr([
       btn(shipmentDisplayNo(r),"detail",r.id)+note(r.customerOrderNo),master(r),h(r.provider),[h(r.store),"lf-pink"],fmtNum(r.volume,3),fmtNum(r.billedVolume,3),money(r.quotedCbmRate),[money(r.costTotal),"lf-red"],
-      r.costTotal==null?btn("补费用","edit",r.id):btn(db.payments[r.id]?"已付款 · 撤销":"标记已付款","pay",r.id,db.payments[r.id]?"ok":"plain")+note(db.payments[r.id]?.date),
-      [money(r.avgCost),"lf-sent"],has(r.id)?btn("查看下单","orders",r.id):btn("下推下单","push",r.id,"main")
+      r.costTotal==null?btn("补费用","edit",r.id):btn(db.payments[r.id]?"撤销付款":"标记已付款","pay",r.id,db.payments[r.id]?"ok":"plain")+note(db.payments[r.id]?.date),
+      [money(r.avgCost),"lf-sent"]
     ])))+note("按货件计费，同票多个 SKU 只计一次。金额汇总涵盖当前筛选范围内的所有付款状态。");
   }
+  function receiving(l){
+    return received(l)<l.qty?btn("登记入库","receive",l.id):"";
+  }
   function orders(rows){
+    const pending=all.filter(r=>!has(r.id)&&match(r)&&(!store||store===r.store)&&!sku&&(!orderDay||orderDay===r.orderDate));
+
     rows=rows.filter(l=>l.ticket&&(!orderDay||l.date===orderDay));
-    return stats([["货件",unique(rows.map(l=>l.ticket)).length+" 票"],["下单数量",total(rows,l=>l.qty)],["累计实收",total(rows,received)],["实际送仓",total(rows,sent),"lf-sent"]])+
-    table(["店铺","批次","图片 / SKU","下单日期","物流单号","总 Shipment ID","平台 Shipment ID","每箱 × 箱数","下单数量","采购单价","采购成本","已送仓","剩余","操作"],rows.map(l=>tr([
+    return stats([["货件",(pending.length+unique(rows.map(l=>l.ticket)).length)+" 票"],["下单数量",total(rows,l=>l.qty)],["累计实收",total(rows,received)],["实际送仓",total(rows,sent),"lf-sent"]])+
+    table(["店铺","批次","图片 / SKU","下单日期","物流单号","总 Shipment ID","平台 Shipment ID","每箱 × 箱数","下单数量","采购单价","采购成本","已送仓","剩余","占用","可派送","操作"],rows.map(l=>tr([
       [h(l.store),"lf-pink"],[h(l.batch),"lf-yellow"],item(l),h(l.date),btn(shipmentDisplayNo(ticket(l.ticket)),"detail",l.ticket),master(ticket(l.ticket)),
-      btn(l.ship||"填写","line",l.id),l.pack?h(l.pack)+" × "+h(l.boxes):"—",l.qty,money(l.price),money(l.price==null?null:l.qty*l.price),[sent(l),"lf-sent"],l.qty-sent(l),btn("编辑 / 拆单","line",l.id)
-    ])),"请先在物流费用页选择货件，点击「下推下单」。");
+      btn(l.ship||"填写","line",l.id),l.pack?h(l.pack)+" × "+h(l.boxes):"—",l.qty,money(l.price),money(l.price==null?null:l.qty*l.price),[sent(l),"lf-sent"],l.qty-sent(l),held(l),Math.max(0,free(l)),btn("编辑 / 拆单","line",l.id)+receiving(l)+(free(l)>0?btn("安排送仓","send",l.id):"")
+    ])),"暂无已填写 SKU 的货件。")+(pending.length?table(["待补货件","店铺","操作"],pending.map(r=>tr([h(shipmentDisplayNo(r)),h(r.store),btn("补充 SKU","push",r.id)]))):"");
+  }
+  let inventoryTab="detail";
+  function ageCell(l){
+    let shipped=sent(l),oldest=0,overdue=0;
+    for(const receipt of [...l.receipts].sort((a,b)=>a.when.localeCompare(b.when))){
+      const used=Math.min(shipped,receipt.qty);shipped-=used;
+      const remaining=receipt.qty-used;
+      if(!remaining)continue;
+      const days=Math.max(0,Math.floor((Date.parse(today())-Date.parse(receipt.when.slice(0,10)))/86400000));
+      oldest=Math.max(oldest,days);if(days>30)overdue+=remaining;
+    }
+    return overdue?['超期 '+overdue+' 件 · 最长 '+oldest+' 天','age-overdue']:stock(l)>0?oldest+' 天':'—';
   }
   function inventory(rows){
-    return stats([["待入库",total(rows,l=>l.qty-received(l))],["实际送仓",total(rows,sent),"lf-sent"],["在库",total(rows,stock),"lf-green"],["待送占用",total(rows,held)],["可派送",total(rows,l=>Math.max(0,free(l)))]])+
-      table(["店铺","图片 / SKU","海外仓","来源票 / 批次","下单","实收","待入库","实际送仓","在库","已预约","可派送","操作"],rows.map(l=>tr([
-        [h(l.store),"lf-pink"],item(l),h(l.warehouse),h(l.ticket?shipmentDisplayNo(ticket(l.ticket)):"手工期初")+note(l.batch),l.qty,received(l),l.qty-received(l),[sent(l),"lf-sent"],[stock(l),"lf-green"],held(l),Math.max(0,free(l)),((!l.ticket||received(l)<l.qty)?btn("登记入库","receive",l.id):"")+btn("安排送仓","send",l.id)
-      ])),"暂无库存明细。可下推货件，或在送仓时间表手动增加 SKU。");
+    const summary=new Map();
+    for(const l of db.lines.filter(l=>shopDirectory.active(l.store)&&(!l.ticket||ticket(l.ticket))&&(!sku||l.sku===sku)&&(!wh||l.warehouse===wh))){const n=summary.get(l.sku)||{stock:0,sent:0,held:0};n.stock+=stock(l);n.sent+=sent(l);n.held+=held(l);summary.set(l.sku,n)}
+    const tabs='<div class="inv-tabs" aria-label="库存视图">'+btn("店铺库存明细","inv-detail","",inventoryTab==="detail"?"main":"plain")+btn("总库存","inv-total","",inventoryTab==="total"?"main":"plain")+'</div>';
+    if(inventoryTab==="total") return tabs+'<h3>总库存 · 全部启用店铺</h3>'+table(["SKU","在库","已预约","可派送","实际送仓"],[...summary].map(([sku,n])=>tr([h(sku),[n.stock,"lf-green"],n.held,n.stock-n.held,[n.sent,"lf-sent"]])));
+    return tabs+stats([["待入库",total(rows,l=>l.qty-received(l))],["实际送仓",total(rows,sent),"lf-sent"],["在库",total(rows,stock),"lf-green"],["待送占用",total(rows,held)],["可派送",total(rows,l=>Math.max(0,free(l)))]])+
+      '<h3>店铺库存明细</h3>'+table(["店铺","图片 / SKU","海外仓","来源票 / 批次","下单","实收","待入库","实际送仓","在库","在库时间","已预约","可派送","操作"],rows.map(l=>tr([
+        [h(l.store),"lf-pink"],item(l),h(l.warehouse),h(l.ticket?shipmentDisplayNo(ticket(l.ticket)):"手工期初")+note(l.batch),l.qty,received(l),l.qty-received(l),[sent(l),"lf-sent"],[stock(l),"lf-green"],ageCell(l),held(l),Math.max(0,free(l)),btn("查看明细","trace",l.id)
+      ])),"暂无库存明细。");
   }
   function calendar(list){
     const rows=list.filter(l=>!db.hidden.includes(rowKey(l)));
@@ -128,7 +149,7 @@
       const l=g[0],es=g.flatMap(events);
       return tr([[item(l)+note(l.store+" · "+l.warehouse),"lf-pin"],total(g,received),...dates.map(d=>{
         const day=es.filter(e=>e.when.startsWith(d));
-        const cells=day.sort((x,y)=>x.when.localeCompare(y.when)).map(e=>btn(e.when.slice(11)+" · "+e.qty+" 件","event",e.id,"stage"+e.status)+note(phase[e.status]+(e.relabel?" · 换标":""))).join("");
+        const cells=day.sort((x,y)=>x.when.localeCompare(y.when)).map(e=>btn(e.when.slice(11)+" · "+e.qty+" 件","event",e.id,"stage"+e.status)+note(phase[e.status]+(e.relabel?" · 换标":"")+(e.rebox?" · 换箱":""))).join("");
         return cells+btn("＋","send",l.id+"|"+d);
       }),[actual(es),"lf-sent"],[total(g,stock),"lf-green"],total(g,held),total(g,x=>Math.max(0,free(x))),btn("暂停","pause",l.id)+btn("删除","remove",l.id,"danger")]);
     });
@@ -139,6 +160,16 @@
   }
   function render(){
     all=shipments();
+    if(version!==localStorage.getItem(key))read();
+    let changed=false;
+    for(const r of all){
+      const items=r.declarationItems||[];
+      if(has(r.id)||!items.length||!r.store||items.some(x=>!x.sku||!(Number(x.quantity)>0)))continue;
+      for(const x of items)db.lines.push(newLine({ticket:r.id,sku:x.sku,store:r.store,date:r.orderDate||today(),batch:r.masterId||r.orderDate||today(),warehouse:"墨西哥海外仓",qty:Number(x.quantity),ship:items.length===1?r.platformShipmentNo||"":"",pack:x.unitsPerCarton,boxes:x.cartons}));
+      changed=true;
+    }
+    if(changed){const serialized=JSON.stringify(db);localStorage.setItem(key,serialized);version=serialized}
+
     $("#master-list").innerHTML=options(all.map(r=>r.masterId));
     $("#group-count").textContent="勾选同一货代的货件，可一次关联多票";
     page=document.querySelector(".flow-page.active");
@@ -146,7 +177,7 @@
     if(!page)return;
     const id=page.id, bill=id==="freight", cal=id==="dispatch";
     search=keyOf($("#global-search").value);
-    const rows=db.lines.filter(l=>(!store||store===l.store)&&(!sku||l.sku===sku)&&(!wh||bill||l.warehouse===wh)&&
+    const rows=db.lines.filter(l=>shopDirectory.active(l.store)&&(!store||store===l.store)&&(!sku||l.sku===sku)&&(!wh||bill||l.warehouse===wh)&&
       (l.ticket?ticket(l.ticket)&&match(ticket(l.ticket)):!provider&&!masterId&&(!search||keyOf(l.sku).includes(search))));
     const controls=[
       filter("store","全部店铺",[...all.map(r=>r.store),...db.lines.map(l=>l.store)],store),
@@ -155,7 +186,7 @@
       filter("master","总 Shipment ID",all.map(r=>r.masterId),masterId),
       bill?filter("paid","全部付款状态",["待付款","已付款","待补费用"],paid):filter("wh","全部海外仓",db.lines.map(l=>l.warehouse),wh),
       id==="ml-orders"?`<input type="date" aria-label="下单日期" data-filter="orderDay" value="${orderDay}">`:"",
-      btn("清空筛选","clear"),bill?btn("核对历史表","history","","plain"):"",bill&&reconciliation?btn("核对结果","results"):"",storageKey.startsWith("new-project.preview.")&&!all.some(t=>t.id==="sample-8-1")?btn("体验 8 票示例","sample","","plain"):"",cal?btn("增加 SKU","add","","main")+btn("增加日期","date","","plain")+btn("恢复行","resume","","plain"):""
+      btn("清空筛选","clear"),bill?btn("核对历史表","history","","plain"):"",bill&&reconciliation?btn("核对结果","results"):"",cal?btn("增加 SKU","add","","main")+btn("增加日期","date","","plain")+btn("恢复行","resume","","plain"):""
     ];
     page.innerHTML='<div class="lf-head">'+controls.join("")+'</div>'+(bill?freight():cal?calendar(rows):id==="warehouse"?inventory(rows):orders(rows));
     images(page);
@@ -182,7 +213,7 @@
   function push(r){
     const items=r.declarationItems?.length?r.declarationItems:[{quantity:r.quantity||r.cost?.qty}];
     const fields=items.map((x,i)=>`<div class="lf-fields">${field("SKU","sku"+i,x.sku)}${qty("数量",x.quantity,"qty"+i)}${field("店铺","store"+i,r.store)}${field("平台 Shipment ID","ship"+i,items.length===1?r.platformShipmentNo:"","text","")}</div>`).join("");
-    open("下推美客多下单 · "+shipmentDisplayNo(r),'<div class="lf-fields">'+field("下单日期","date",r.orderDate||today(),"date")+field("批次","batch",r.masterId||r.orderDate||today())+field("海外仓","warehouse","墨西哥海外仓")+'</div><div id="lf-items">'+fields+'</div>'+btn("＋ 增加 SKU","more"),"确认下推",(f,form)=>{
+    open("补充货件 SKU · "+shipmentDisplayNo(r),'<div class="lf-fields">'+field("下单日期","date",r.orderDate||today(),"date")+field("批次","batch",r.masterId||r.orderDate||today())+field("海外仓","warehouse","墨西哥海外仓")+'</div><div id="lf-items">'+fields+'</div>'+btn("＋ 增加 SKU","more"),"保存明细",(f,form)=>{
       if(has(r.id))return "已下推";
       let lines=[...form.querySelectorAll("#lf-items .lf-fields")].map((el,i)=>{
         const x=items[i]||{};
@@ -211,7 +242,7 @@
     const q=total(items,x=>x.qty??x.quantity);
     open(shipmentDisplayNo(r)+" · "+r.provider,note("客户单号 "+(r.customerOrderNo||"—")+"　总 Shipment ID "+(r.masterId||"—"))+
       table(["下单","送货代","启运","到港","海外仓到货","应付"],[tr([r.orderDate,r.warehouseDate,r.departureDate,r.portArrivalDate,r.overseasArrivalDate,money(r.costTotal)].map(v=>h(v||"—")))])+
-      table(["SKU","店铺","件数","单件分摊","分摊总额","已入库","实际送仓"],items.map(x=>tr([x.id?item(x):photo({...x,ticket:r.id})+h(x.sku),h(x.store||r.store),x.qty??x.quantity,money(q&&r.costTotal!=null?r.costTotal/q:null),money(q&&r.costTotal!=null?r.costTotal*(x.qty??x.quantity)/q:null),x.id?received(x):"—",x.id?sent(x):"—"])))+btn("编辑货件","edit",r.id,"plain"));
+      table(["SKU","店铺","件数","单件分摊","分摊总额","已入库","实际送仓"],items.map(x=>tr([x.id?item(x):photo({...x,ticket:r.id})+h(x.sku),h(x.store||r.store),x.qty??x.quantity,money(q&&r.costTotal!=null?r.costTotal/q:null),money(q&&r.costTotal!=null?r.costTotal*(x.qty??x.quantity)/q:null),x.id?received(x):"—",x.id?sent(x):"—"])))+btn("编辑货件","edit",r.id,"plain")+(r.overseasArrivalDate?btn("登记入库","ticket-receive",r.id):""));
   }
   function trace(l){
     const g=group(l);
@@ -220,6 +251,23 @@
       ...x.receipts.map(z=>tr([h(z.when),h(x.batch),"入库",z.qty,h(z.note),"—"])),
       ...events(x).map(e=>tr([h(e.when),h(x.batch),phase[e.status],e.qty,h(e.dest+" "+e.note),btn("查看","event",e.id)]))
     ])));
+  }
+  function receiveTickets(ids){
+    if(!ids.length){open("批量登记入库",note("请先在物流时效列表勾选货件。"));return}
+    const lines=db.lines.filter(l=>ids.includes(l.ticket)&&l.qty>received(l)&&shopDirectory.active(l.store));
+    const omitted=ids.filter(id=>!lines.some(l=>l.ticket===id)).map(id=>shipmentDisplayNo(ticket(id)));
+    const warnings=omitted.length?note("已收齐或缺少 SKU 明细，跳过："+omitted.map(h).join("、")):"";
+    if(!lines.length){open("登记入库",warnings);return}
+    const day=lines.reduce((d,l)=>[d,ticket(l.ticket)?.overseasArrivalDate||l.date||""].sort().pop(),today());
+    open("登记入库",warnings+field("入库时间","when",day+"T10:00","datetime-local")+table(["货件","SKU","待入库","本次实收"],lines.map((l,i)=>tr([h(shipmentDisplayNo(ticket(l.ticket))),item(l),l.qty-received(l),qty("件",l.qty-received(l),"qty"+i,0)]))),"确认入库",f=>{
+      if(!lines.some((l,i)=>+f["qty"+i]>0))return "请填写至少一项实收数量。";
+      for(const [i,selected] of lines.entries()){
+        const l=line(selected.id);
+        const amount=+f["qty"+i];if(!amount)continue;
+        if(!Number.isSafeInteger(amount)||amount<0||amount>l.qty-received(l)||f.when.slice(0,10)<(ticket(l.ticket)?.overseasArrivalDate||l.date))return "请检查实收数量和入库时间，入库不得早于到货或下单日期。";
+        l.receipts.push({when:f.when,qty:amount,note:"货件入库"});
+      }
+    });
   }
   function receive(l){
     open(l.sku+" · 分批入库",field("入库时间","when",dateTime(),"datetime-local")+qty("本次实收",l.ticket?l.qty-received(l):1)+field("短少、破损或超收备注","note","","text",""),"确认入库",f=>{
@@ -267,13 +315,14 @@
       field("平台签收时间","signed",e?.signed||"","datetime-local","")+
       qty("件数",e?.qty||1)+field("目的平台仓","dest",e?.dest||"MXRC03")+field("备注","note",e?.note||"","text","")+'</div>'+
       '<label><input type="checkbox" name="relabel" '+(e?.relabel?"checked":"")+'> 换标预约</label>'+
+      '<label><input type="checkbox" name="rebox" '+(e?.rebox?"checked":"")+'> 换箱预约</label>'+
       note("已送仓及签收以实际时间入表。未入库可预约，实送须有足够库存。")+(e?btn(e.status>=2?"撤销实送":"删除记录","undo",e.id,"danger"):""),"保存送仓",f=>{
       const status=+f.status;
       if(!f.dest)return "请填写目的仓。";
       if(status>=2&&!f.actual)return "请填写实际送仓时间。";
       if(status===3&&(!f.signed||f.signed<f.actual))return "平台签收时间不能早于送仓。";
       if(e?.status>=2&&status<2)return "请先撤销实际送仓再重新预约。";
-      const data={...f,id:e?.id||uid(),status,qty:+f.qty,relabel:!!f.relabel,when:status>=2?f.actual:f.plan,actual:status>=2?f.actual:"",signed:status===3?f.signed:""};
+      const data={...f,id:e?.id||uid(),status,qty:+f.qty,relabel:!!f.relabel,rebox:!!f.rebox,when:status>=2?f.actual:f.plan,actual:status>=2?f.actual:"",signed:status===3?f.signed:""};
       if(e){db.audit.push({time:Date.now(),before:{...e},reason:"编辑送仓"});Object.assign(e,data)}else db.events.push(data);
       db.dates=unique([...db.dates,data.when.slice(0,10)]);
       db.hidden=db.hidden.filter(k=>k!==rowKey(l));
@@ -360,26 +409,6 @@
       case "parse":parse();break;
       case "results":showHistory();break;
       case "import":importOne(reconciliation.bills[id]);break;
-      case "sample":
-        if(!storageKey.startsWith("new-project.preview.")||all.some(t=>t.id==="sample-8-1"))return;
-        open("载入商达 · 8 票示例","添加到本浏览器的测试数据，含两家示例店铺、分批入库及送仓记录。可按总 Shipment ID「DEMO-SD-08」筛选。","载入示例",()=>{
-          const batch=[];
-          for(let i=1;i<=8;i++){
-            const id="sample-8-"+i,code="TEST-"+(i%2?"A":"B"),shop=i<=6?"示例本土3店":"示例跨境2店";
-            const row={id,masterId:"DEMO-SD-08",provider:"商达（示例）",store:shop,platform:"美客多",trackingNo:"DEMO-SD-00"+i,customerOrderNo:"DEMO-2026112700"+i,orderDate:"2026-11-27",warehouseDate:"2026-11-28",departureDate:"2026-11-30",overseasArrivalDate:i<=6?"2026-12-08":"",shipmentStatus:"在途",pieces:2,quantity:60,volume:0.15,quotedCbmRate:3200,fee:480,platformShipmentNo:"MX-TEST-00"+i,declarationItems:[{sku:code,name:"示例产品",quantity:60,unitsPerCarton:30,cartons:2,orderNo:"DEMO-2026112700"+i}]};
-            batch.push(row);
-            if(i<=3)db.payments[id]={date:"2026-12-10",amount:480};
-            if(i===8)continue;
-            const x=newLine({ticket:id,sku:code,qty:60,store:shop,warehouse:"墨西哥海外仓",batch:"第1批",date:row.orderDate,ship:row.platformShipmentNo,pack:30,boxes:2,receipts:i<=6?[{when:"2026-12-08T09:00",qty:i<=4?60:30}]:[]});
-            db.lines.push(x);
-            if(i>6)continue;
-            const when="2026-12-"+(9+i)+"T10:00";
-            db.events.push({id:uid(),line:x.id,status:i<=4?2:i===5?1:0,qty:20,when,plan:when,actual:i<=4?when:"",dest:"MXRC03",note:"示例"});
-          }
-          const latest=readShipmentList(storageKey);
-          localStorage.setItem(storageKey,JSON.stringify([...batch,...latest]));
-          customShipments=[...batch,...latest];initFilters();clear();masterId="DEMO-SD-08";
-        });break;
       case "close":dlg.close();break;
       case "clear":clear();render();break;
       case "detail":detail(r);break;
@@ -402,6 +431,9 @@
       }
       case "orders":clear();window.navigateERP("ml-orders");open("本票下单明细",table(["店铺","SKU","数量","平台 Shipment ID"],db.lines.filter(x=>x.ticket===id).map(x=>tr([h(x.store),item(x),x.qty,h(x.ship)]))));break;
       case "line":editLine(l);break;
+      case "ticket-receive":receiveTickets([id]);break;
+      case "bulk-receive":receiveTickets([...document.querySelectorAll(".flow-check:checked")].map(el=>el.value));break;
+      case "inv-detail":case "inv-total":inventoryTab=action==="inv-total"?"total":"detail";render();break;
       case "receive":receive(l);break;
       case "trace":trace(l);break;
       case "send":eventEditor(l,d);break;

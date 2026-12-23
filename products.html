@@ -1,22 +1,25 @@
 <!doctype html>
 <html lang="zh-CN">
-<head>
+<head><script src="./shop-directory.js?v=V1.0"></script><link rel="stylesheet" href="./dialog-standard.css?v=V1.0">
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>产品管理 | 美客多ERP系统</title>
-  <link rel="stylesheet" href="./styles.css?v=release-clean1" />
-  <link rel="stylesheet" href="./erp.css?v=release-clean1" />
-  <script src="./shipment-data.js?v=release-clean1" defer></script>
+  <title>产品管理 | 美客多ERP系统 V1.0</title>
+  <link rel="stylesheet" href="./styles.css?v=V1.0" />
+  <link rel="stylesheet" href="./erp.css?v=V1.0" />
+  <script src="./shipment-data.js?v=V1.0" defer></script>
   <script src="./vendor/fflate-0.8.3.umd.js" defer></script>
-  <script src="./product-workbook-images.js?v=release-clean1" defer></script>
-  <script src="./carrier-declarations.js?v=release-clean1" defer></script>
-  <script src="./product-catalog.js?v=release-clean1" defer></script>
-  <link rel="stylesheet" href="./ui.css?v=release-clean1">
-</head>
+  <script src="./product-workbook-images.js?v=V1.0" defer></script>
+  <script src="./carrier-declarations.js?v=V1.0" defer></script>
+
+  <script src="./product-catalog.js?v=V1.0" defer></script>
+  <link rel="stylesheet" href="./responsive.css" />
+  <link rel="stylesheet" href="./ui.css?v=V1.0">
+<script src="./v1-storage.js"></script></head>
 <body>
+
   <main class="main product-page">
     <header class="page-head">
-      <div class="product-page-title"><p class="eyebrow">美客多ERP系统</p><h1>产品信息表</h1></div>
+      <div class="product-page-title"><p class="eyebrow">美客多ERP系统 V1.0</p><h1>产品信息表</h1></div>
       <a class="ghost-btn" href="./erp.html">返回 ERP</a>
     </header>
     <section aria-label="产品信息表">
@@ -66,6 +69,7 @@
           </table>
         </div>
       </div>
+<div class="product-pager"><label>每页 <select id="products-limit" aria-label="每页条数"><option selected>10</option><option>25</option><option>50</option><option>100</option></select> 条</label><button id="products-prev" type="button">上一页</button><span id="products-position" aria-live="polite"></span><button id="products-next" type="button">下一页</button></div>
     </section>
 
     <dialog id="product-categories-dialog" class="product-dialog" aria-labelledby="product-categories-title">
@@ -89,13 +93,11 @@
       <form id="product-import-form">
         <h3 id="product-import-title">导入产品表</h3>
         <div class="product-fields">
-          <label>导入分类<select id="product-import-category" required></select></label>
           <label>产品表文件<input id="product-import-file" type="file" accept=".xlsx,.csv" required /></label>
         </div>
-        <p>本次导入的产品统一归入所选分类。已存在的 SKU 会更新分类。</p>
+        <p>每个 SKU 按表格中的「产品分类」归类，新分类自动创建。</p>
         <p id="product-import-error" class="product-error" role="alert" hidden></p>
         <div class="product-actions dialog-actions">
-          <button id="product-import-categories" type="button" class="ghost-btn">管理分类</button>
           <button type="button" class="ghost-btn" data-close-dialog>取消</button>
           <button type="submit" class="primary-btn">开始导入</button>
         </div>
@@ -140,7 +142,7 @@
 <label>箱宽（cm）<input name="widthCm" type="number" min="0.01" max="100000" step="0.01" required /></label>
 <label>箱高（cm）<input name="heightCm" type="number" min="0.01" max="100000" step="0.01" required /></label>
 <label>单箱毛重（kg）<input name="cartonGrossWeight" type="number" min="0.001" max="999999" step="0.001" /></label>
-<label>单件重量（kg）<input name="unitWeight" type="number" min="0.001" max="999999" step="0.001" /></label></div></section>
+<label>单件重量（kg）<input name="unitWeight" type="number" min="0.001" max="999999" step="any" /></label></div></section>
 <section id="pe-4"><h4>产品属性</h4><div class="pe-grid"><label>带电<select name="battery"><option>否</option><option>是</option></select></label>
 <label>带磁<select name="magnet"><option>否</option><option>是</option></select></label>
 <label>液体<select name="liquid"><option>否</option><option>是</option></select></label>

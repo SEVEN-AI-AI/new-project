@@ -1,10 +1,10 @@
 (function () {
   'use strict';
 
-  const legacyCatalogKey = 'erp-clean1-product-catalog-v1';
-  const carrierDefaultsKey = 'erp-clean1-original-carrier-defaults-v1';
-  const addressBookKey = 'erp-clean1-declaration-address-book-v1';
-  const lastAddressKey = 'erp-clean1-declaration-last-address-v1';
+  const legacyCatalogKey = 'erp.v1.product-catalog-v1';
+  const carrierDefaultsKey = 'erp.v1.original-carrier-defaults-v1';
+  const addressBookKey = 'erp.v1.declaration-address-book-v1';
+  const lastAddressKey = 'erp.v1.declaration-last-address-v1';
   const carrierDeclarations = window.carrierDeclarations;
   const byId = (id) => document.getElementById(id);
   const search = byId('product-search');
@@ -13,7 +13,6 @@
   const categoryForm = byId('product-category-form');
   const importDialog = byId('product-import-dialog');
   const importForm = byId('product-import-form');
-  const importCategory = byId('product-import-category');
   const selectAll = byId('product-select-all');
   const openDeclarationButton = byId('declaration-open');
   const deleteSelectedButton = byId('product-delete-selected');
@@ -253,7 +252,6 @@
     const categoryOptions = [
       [categoryFilter, [['全部分类', ''], ['未分类', 'none']]],
       [productForm.elements.categoryId, [['未分类', '']]],
-      [importCategory, [['请选择分类', ''], ['未分类', 'none']]],
     ];
     for (const [select, common] of categoryOptions) {
       const previous = select.value;
@@ -357,7 +355,6 @@
       await updateCategory({ id, name, categoryKey: name.normalize('NFKC').toLowerCase() }, Boolean(editing));
       editCategory();
       await refreshProducts();
-      if (importDialog.open) importCategory.value = id;
     } catch (error) {
       setMessage('product-category-error', error.name === 'ConstraintError' ? '分类名称已存在。' : error.message);
     } finally {
@@ -365,7 +362,6 @@
     }
   });
   byId('product-categories').addEventListener('click', openCategoryManager);
-  byId('product-import-categories').addEventListener('click', openCategoryManager);
   byId('product-category-cancel-edit').addEventListener('click', () => editCategory());
 
   function renderSelection(visible) {
@@ -390,8 +386,21 @@
     if (!present.length) cell.textContent = '—';
   }
 
+  let page = 1;
+  function pageRows() {
+    const all = visibleProducts(), size = Number(byId('products-limit').value);
+    const pages = Math.max(1, Math.ceil(all.length / size));
+    page = Math.max(1, Math.min(page, pages));
+    byId('products-position').textContent = page + ' / ' + pages + ' 页 · 共 ' + all.length + ' 条';
+    byId('products-prev').disabled = page === 1;
+    byId('products-next').disabled = page === pages;
+    return all.slice((page-1)*size,page*size);
+  }
+  byId('products-limit').onchange = () => {page=1;renderProducts()};
+  byId('products-prev').onclick = () => {page--;renderProducts()};
+  byId('products-next').onclick = () => {page++;renderProducts()};
   function renderProducts() {
-    const visible = visibleProducts();
+    const visible = pageRows();
     const rows = document.createDocumentFragment();
     for (const url of thumbnailUrls.splice(0)) URL.revokeObjectURL(url);
     for (const product of visible) {
@@ -608,9 +617,9 @@
       const configured = [...carrierDeclarations.carriers.keys()].map((provider) => ({ provider }));
       const records = declarationShipmentRecords().concat(costRows);
       setShippingOptions('provider', configured, '请选择货代');
-      setShippingOptions('platform', records);
+      setShippingOptions('platform', [...shopDirectory.platforms().map(platform=>({platform})),...records]);
       declarationForm.elements.platform.value = '美客多';
-      byId('declaration-store-options').replaceChildren(...[...new Set(records.map((record) => record.store)
+      byId('declaration-store-options').replaceChildren(...[...new Set([...shopDirectory.codes(), ...records.map((record) => record.store)]
         .filter((store) => /^[a-z0-9][a-z0-9_-]{0,29}$/i.test(store || '')))].map((store) => new Option(store)));
     } catch {
       setMessage('product-status', '无法读取现有货件，请检查浏览器的站点存储设置。');
@@ -670,15 +679,13 @@
     return typeof value === 'string' || Number.isFinite(value) ? String(value).trim() : '';
   }
 
-  function exampleProfile(carrier) {
-    return window.erpPreviewCarrierProfiles?.[carrier.id];
-  }
+
 
   function defaultProfile(carrier) {
     return {
       service: carrier.id === 'shangda' ? '美墨线-普货' : '美转墨-普线S1',
       customsMethod: '买单报关',
-      ...exampleProfile(carrier),
+
       ...(carrier.id === 'shangda' ? { dpid: '001' } : {}),
       ...importedCarrierProfiles()?.[carrier.id],
     };
@@ -697,7 +704,7 @@
     const options = [new Option('手动填写地址', '')];
     if (carrier.id === 'shangda') options.unshift(new Option('MXRC03（默认）', 'warehouse-default'));
     if (importedCarrierProfiles()?.[carrier.id]) options.push(new Option('原表默认地址', 'original'));
-    if (exampleProfile(carrier)) options.push(new Option('测试示例地址', 'example'));
+
     for (const entry of addressBook()) options.push(new Option(entry.name, `saved:${entry.name}`));
     select.replaceChildren(...options);
     select.value = options.some((option) => option.value === keep) ? keep : options[1]?.value || '';
@@ -710,7 +717,7 @@
       ? declarationWarehouses.find((row) => choice === `warehouse:${row.warehouseCode}`)
       : choice === 'warehouse-default' ? { ...defaultProfile(carrier), ...carrierDeclarations.defaultWarehouse }
       : choice === 'original' ? importedCarrierProfiles()?.[carrier.id]
-      : choice === 'example' ? exampleProfile(carrier)
+
         : addressBook().find((entry) => choice === `saved:${entry.name}`);
     for (const [key] of carrierDeclarations.addressFields) {
       const input = declarationForm.elements.namedItem(`carrier_${key}`);
@@ -754,7 +761,7 @@
     if (currentCarrier() !== carrier) return;
     byId('carrier-template-status').textContent = template ? `已导入 ${template.name}`
       : carrier.id === 'tiehezi' ? '内置 MXRC03。导入原版模板后可选择原表中的其他收件人。'
-      : exampleProfile(carrier) ? '当前为测试模板。使用原表附页时请导入原版模板。'
+
         : '请先导入此货代的原版模板（XLSX）。';
   }
 
@@ -1045,9 +1052,9 @@
     ['brand', '品牌'], ['model', '型号'], ['unitsPerCarton', '装箱数量（件/箱）'],
     ['lengthCm', '箱长（cm）'], ['widthCm', '箱宽（cm）'], ['heightCm', '箱高（cm）'],
     ['cartonGrossWeight', '单箱毛重（kg）'], ['unitWeight', '单件重量（kg）'],
-    ...goodsFlags, ['description', '产品描述'],
+    ...goodsFlags, ['description', '产品描述'], ['categoryName', '产品分类'],
   ];
-  const requiredImportFields = ['sku', 'name', 'material', 'hsCode', 'unitsPerCarton', 'lengthCm', 'widthCm', 'heightCm'];
+  const requiredImportFields = ['sku', 'name', 'categoryName'];
   const productImageColumn = 'SKU 图片';
   let excelLibrary;
   function loadProductExcel() {
@@ -1080,7 +1087,7 @@
       ['填写说明'],
       ['在「产品表」第 2 行起填写，每行一个 SKU，保留第一行表头。'],
       [`必填列：${importColumns.filter(([key]) => requiredImportFields.includes(key)).map(([, label]) => label).join('、')}`],
-      ['导入时在产品页选择本批分类。同 SKU 更新已有档案，留空的可选列沿用原值。'],
+      ['每行填写产品分类名称，新名称会自动创建。分类为空时会提示补填。同 SKU 更新已有档案，留空的可选列沿用原值。'],
       ['带电、带磁、液体、粉末和危险品填写「是」或「否」；新增 SKU 留空默认为「否」。'],
       ['在「SKU 图片」列插入 PNG 或 JPG，每行一张。悬浮图片请将左上角放在对应的 SKU 行内。'],
     ]);
@@ -1112,6 +1119,11 @@
       const record = {};
       for (const { key, label, index: column } of columns) {
         const value = String(row[column] ?? '').trim();
+        if (key === 'categoryName') {
+          if (value.length > 40) throw new Error('第 ' + (index + 2) + ' 行分类名称超过 40 字。');
+          record.categoryName = value;
+          continue;
+        }
         const field = productForm.elements[key].cloneNode(true);
         field.value = value;
         const numeric = numberFields.includes(key);
@@ -1141,7 +1153,7 @@
     return [...records.values()];
   }
 
-  async function importProductFile(file, categoryId) {
+  async function importProductFile(file) {
     const newProducts = await parseProductImport(file);
     const db = await catalogDatabase;
     return new Promise((resolve, reject) => {
@@ -1151,20 +1163,41 @@
       transaction.oncomplete = () => resolve({ updated, added: newProducts.length - updated,
         images: newProducts.filter(product => product.image).length });
       transaction.onabort = () => reject(transaction.error || new Error('产品导入失败。'));
-      requireCategory(transaction, categoryId, () => {
-        for (const product of newProducts) {
-          const existing = records.get(product.sku);
-          existing.onsuccess = () => {
-            if (existing.result) updated++;
-            records.put({
-              ...Object.fromEntries(textFields.map(key => [key, ''])),
-              ...Object.fromEntries(numberFields.map(key => [key, null])),
-              ...Object.fromEntries(goodsFlags.map(([key]) => [key, '否'])),
-              image: null, ...existing.result, ...product, categoryId,
-            });
-          };
-        }
-      }, reject);
+      {
+        const store = transaction.objectStore('categories');
+        const all = store.getAll();
+        all.onsuccess = () => {
+          const ids = new Map(all.result.map(item => [item.categoryKey, item.id]));
+          for (const {categoryName, ...product} of newProducts) {
+            if (!categoryName) {
+              reject(new Error('SKU ' + product.sku + ' 缺少产品分类，请在表格中补填。'));
+              transaction.abort();
+              return;
+            }
+            let rowCategory = '';
+            if (categoryName === '未分类') rowCategory = '';
+            else if (categoryName) {
+              const key = categoryName.normalize('NFKC').toLowerCase();
+              if (!ids.has(key)) {
+                const id = Array.from(crypto.getRandomValues(new Uint32Array(2)), n => n.toString(16).padStart(8, '0')).join('');
+                store.add({id, name: categoryName, categoryKey: key});
+                ids.set(key, id);
+              }
+              rowCategory = ids.get(key);
+            }
+            const existing = records.get(product.sku);
+            existing.onsuccess = () => {
+              if (existing.result) updated++;
+              records.put({
+                ...Object.fromEntries(textFields.map(key => [key, ''])),
+                ...Object.fromEntries(numberFields.map(key => [key, null])),
+                ...Object.fromEntries(goodsFlags.map(([key]) => [key, '否'])),
+                image: null, ...existing.result, ...product, categoryId: rowCategory,
+              });
+            };
+          }
+        };
+      }
     });
   }
 
@@ -1172,7 +1205,6 @@
   const importButton = byId('product-import');
   importButton.addEventListener('click', () => {
     importForm.reset();
-    importCategory.value = categoryFilter.value;
     setMessage('product-import-error');
     importDialog.showModal();
   });
@@ -1181,14 +1213,13 @@
   importForm.addEventListener('submit', async event => {
     event.preventDefault();
     const file = importFileInput.files[0];
-    const category = importCategory.value;
     const buttons = [...importForm.querySelectorAll('button')];
-    if (!file || !category || importForm.hasAttribute('aria-busy')) return;
+    if (!file || importForm.hasAttribute('aria-busy')) return;
     importForm.setAttribute('aria-busy', 'true');
     buttons.forEach(button => { button.disabled = true; });
     try {
-      const { updated, added, images } = await importProductFile(file, category === 'none' ? '' : category);
-      categoryFilter.value = category;
+      const { updated, added, images } = await importProductFile(file);
+      categoryFilter.value = '';
       await refreshProducts();
       importDialog.close();
       showNotice(`产品表导入完成。新增 ${added} 条，更新 ${updated} 条。${images ? `已导入 ${images} 张 SKU 图片。` : ''}`);
@@ -1259,13 +1290,13 @@
       const header = readCarrierHeader(carrier, fields, shipping.store);
       shipping.channel = header.service;
       const stored = await readStored('declarationTemplates', carrier.id);
-      const example = exampleProfile(carrier);
-      const usingExample = example && fields.get('savedAddress') === 'example' &&
-        carrierDeclarations.addressFields.every(([key]) => textValue(header[key]) === textValue(example[key]));
+
+
+
       const usingDefault = fields.get('savedAddress') === 'warehouse-default' &&
         Object.entries(carrierDeclarations.defaultWarehouse).every(([key, value]) =>
           key === 'warehouseCode' || key === 'receiverState' || header[key] === value);
-      if (!stored && !usingExample && !(example && (usingDefault || carrier.id === 'tiehezi'))) {
+      if (!stored && !usingDefault && carrier.id !== 'tiehezi') {
         throw new Error('使用自己的地址前，请先导入当前货代的原版模板。');
       }
       const template = stored?.bytes || await carrierDeclarations.loadTemplate(carrier);
@@ -1322,11 +1353,11 @@
     }
   });
 
-  search.addEventListener('input', renderProducts);
-  categoryFilter.addEventListener('change', renderProducts);
+  search.addEventListener('input', () => {page=1;renderProducts()});
+  categoryFilter.addEventListener('change', () => {page=1;renderProducts()});
   selectAll.addEventListener('change', () => {
     const checked = selectAll.checked;
-    for (const product of visibleProducts()) {
+    for (const product of pageRows()) {
       if (checked) selectedSkus.add(product.sku);
       else selectedSkus.delete(product.sku);
     }

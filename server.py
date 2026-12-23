@@ -40,6 +40,7 @@ def init_db():
     """初始化数据库表"""
     conn = get_db()
     conn.executescript("""
+        CREATE TABLE IF NOT EXISTS erp_batches (kind TEXT, store TEXT, day TEXT, payload TEXT NOT NULL, PRIMARY KEY(kind,store,day));
         CREATE TABLE IF NOT EXISTS ad_daily_data (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             sku TEXT NOT NULL,
@@ -508,6 +509,21 @@ def header_matches(header, names):
 
 
 # ── 静态文件路由 ──────────────────────────────────────────
+@app.route('/api/v1/<kind>')
+def report_batches(kind):
+    if kind not in ('orders', 'ads'):
+        return jsonify(error='Unknown report'), 404
+    conn = get_db()
+    try:
+        rows = conn.execute('SELECT payload FROM erp_batches WHERE store=? AND kind=? ORDER BY day',
+                            ('跨境1店', kind))
+        response = jsonify([json.loads(row[0]) for row in rows])
+        response.headers['Cache-Control'] = 'no-store'
+        return response
+    finally:
+        conn.close()
+
+
 @app.route('/<path:filename>')
 def serve_static(filename):
     """服务项目目录下的静态文件（JS/CSS/HTML等）"""

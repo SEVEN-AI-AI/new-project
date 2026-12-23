@@ -43,7 +43,7 @@ function enrich(row) {
 }
 
 function shipments() {
-  return rawShipments().map(enrich);
+  return rawShipments().filter(r=>shopDirectory.active(r.store)).map(r=>enrich({...r,platform:shopDirectory.platform(r.store,r.platform)}));
 }
 
 function filterState() {
@@ -64,7 +64,7 @@ function searchContext() {
     || keyOf(row.masterId).includes(search)
     || keyOf(row.customerOrderNo).includes(search)
     || row.declarationItems?.some((item) => keyOf(item.sku).includes(search) || keyOf(item.orderNo).includes(search)));
-  const directCost = costRows.filter((row) => keyOf(row.no).includes(search));
+  const directCost = costRows.filter((row) => shopDirectory.active(row.store) && keyOf(row.no).includes(search));
   const isRelated = (shipment, cost) => {
     const exactNo = keyOf(shipment.trackingNo) === keyOf(cost.no);
     const sameProvider = keyOf(shipment.provider) === keyOf(cost.provider);
@@ -81,7 +81,7 @@ function searchContext() {
   ];
   const relatedCosts = [
     ...directCost,
-    ...costRows.filter((cost) => directShipment.some((shipment) => isRelated(shipment, cost))),
+    ...costRows.filter((cost) => shopDirectory.active(cost.store) && directShipment.some((shipment) => isRelated(shipment, cost))),
   ];
   return {
     search,
@@ -116,6 +116,7 @@ function filteredCosts() {
   const ctx = searchContext();
   const shipmentNosForStore = state.store === "all" ? null : new Set(shipments().filter((row) => row.store === state.store).map((row) => keyOf(row.trackingNo)));
   return costRows.filter((row) => {
+    if (!shopDirectory.active(row.store)) return false;
     const searchMatch = !state.search
       || (ctx.costNos.size ? ctx.costNos.has(keyOf(row.no)) : rowTextMatch(row, state.search, ["no", "platform", "provider", "channel"]));
     const statusMatch = state.status === "all"
@@ -350,7 +351,7 @@ function renderAll() {
   renderTable("#priority-table", shipmentHeaders, priority);
   renderTable("#tracking-table", [{label:"选择",render:r=>'<input type="checkbox" class="flow-check" aria-label="选择货件" value="'+escapeHtml(r.id)+'">'}, ...shipmentHeaders].concat([
     { label: "备注", render: remarkCell },
-    { label: "操作", render: (r) => `<button class="danger-link-btn" type="button" data-delete-id="${r.id}" data-delete-no="${escapeHtml(shipmentDisplayNo(r))}">删除</button>` },
+    { label: "操作", render: (r) => (r.overseasArrivalDate?`<button type="button" data-flow="ticket-receive" data-key="${escapeHtml(r.id)}">登记入库</button>`:"")+`<button class="danger-link-btn" type="button" data-delete-id="${r.id}" data-delete-no="${escapeHtml(shipmentDisplayNo(r))}">删除</button>` },
   ]), rows);
   bindDeleteButtons();
   window.flow?.render();
@@ -382,27 +383,27 @@ function renderAll() {
 function updateDatalists() {
   const allShipments = shipments();
   const setOptions = (id, values) => {
-    $(id).innerHTML = [...new Set(values.filter(Boolean))].sort().map((value) => `<option value="${value}"></option>`).join("");
+    $(id).innerHTML = [...new Set(values.filter(Boolean))].sort().map((value) => `<option value="${escapeHtml(value)}"></option>`).join("");
   };
-  setOptions("#platform-options", [...allShipments.map((r) => r.platform), ...costRows.map((r) => r.platform)]);
+  setOptions("#platform-options", [...shopDirectory.platforms(), ...allShipments.map((r) => r.platform), ...costRows.map((r) => r.platform)]);
   setOptions("#provider-options", [...allShipments.map((r) => r.provider), ...costRows.map((r) => r.provider)]);
-  setOptions("#store-options", allShipments.map((r) => r.store));
+  setOptions("#store-options", [...shopDirectory.names(), ...allShipments.map((r) => r.store)]);
   setOptions("#channel-options", [...allShipments.map((r) => r.channel), ...costRows.map((r) => r.channel)]);
 }
 
 function initFilters() {
   const allShipments = shipments();
-  const platforms = [...new Set([...allShipments.map((r) => r.platform), ...costRows.map((r) => r.platform)].filter(Boolean))].sort();
+  const platforms = [...new Set([...shopDirectory.platforms(),...allShipments.map((r) => r.platform), ...costRows.map((r) => r.platform)].filter(Boolean))].sort();
   const providers = [...new Set([...allShipments.map((r) => r.provider), ...costRows.map((r) => r.provider)].filter(Boolean))].sort();
   const currentPlatform = $("#platform-filter").value || "all";
   const currentStore = $("#store-filter").value || "all";
   const currentProvider = $("#provider-filter").value || "all";
-  $("#platform-filter").innerHTML = `<option value="all">全部平台</option>${platforms.map((p) => `<option value="${p}">${p}</option>`).join("")}`;
+  $("#platform-filter").innerHTML = `<option value="all">全部平台</option>${platforms.map((p) => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join("")}`;
   $("#platform-filter").value = platforms.includes(currentPlatform) ? currentPlatform : "all";
   const storeSource = allShipments.filter((row) => $("#platform-filter").value === "all" || row.platform === $("#platform-filter").value || row.cost?.platform === $("#platform-filter").value);
   const stores = [...new Set(storeSource.map((r) => r.store).filter(Boolean))].sort();
-  $("#store-filter").innerHTML = `<option value="all">全部店铺</option>${stores.map((s) => `<option value="${s}">${s}</option>`).join("")}`;
-  $("#provider-filter").innerHTML = `<option value="all">全部服务商</option>${providers.map((p) => `<option value="${p}">${p}</option>`).join("")}`;
+  $("#store-filter").innerHTML = `<option value="all">全部店铺</option>${stores.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("")}`;
+  $("#provider-filter").innerHTML = `<option value="all">全部服务商</option>${providers.map((p) => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join("")}`;
   $("#store-filter").value = stores.includes(currentStore) ? currentStore : "all";
   $("#provider-filter").value = providers.includes(currentProvider) ? currentProvider : "all";
   updateDatalists();
@@ -487,6 +488,8 @@ function fillForm(row) {
     if (field) field.value = value ?? "";
   });
   form.elements.recordId.value = row.id;
+  $("#shipment-receive").dataset.key=row.id;
+  $("#shipment-receive").hidden=!row.overseasArrivalDate || !shopDirectory.active(row.store);
   form.elements.customerOrderNo.value = row.customerOrderNo
     ?? row.declarationItems?.map(item => item.orderNo).filter(Boolean).join("、") ?? "";
   if (row.declarationItems && row.volume != null) form.elements.volume.value = fmtNum(row.volume, 2);
@@ -504,6 +507,7 @@ function resetEditMode() {
   const form = $("#shipment-form");
   form.reset();
   form.elements.recordId.value = "";
+  $("#shipment-receive").hidden=true;
   form.elements.trackingNo.required = true;
   const trackingLabel = $("#tracking-no-label");
   if (trackingLabel) trackingLabel.textContent = "物流商单号 *";
@@ -780,12 +784,3 @@ setupDatePicker();
 initFilters();
 resetEditMode();
 renderAll();
-
-
-
-
-
-
-
-
-
