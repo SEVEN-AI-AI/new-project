@@ -1,16 +1,16 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><script src="./shop-directory.js?v=daily4"></script><link rel="stylesheet" href="./dialog-standard.css?v=daily4">
+<head><script src="./shop-directory.js?v=fx101"></script><link rel="stylesheet" href="./dialog-standard.css?v=fx101">
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>美客多ERP系统</title>
-  <link rel="stylesheet" href="./styles.css?v=preview-4195191" />
-  <link rel="stylesheet" href="./erp.css?v=preview-4195191" />
+  <link rel="stylesheet" href="./styles.css?v=fx101" />
+  <link rel="stylesheet" href="./erp.css?v=fx101" />
   <link rel="stylesheet" href="./preview.css" />
-  <script src="./preview-data.js?v=daily4"></script>
-<link rel="stylesheet" href="./logistics-flow.css?v=1217a">
-<link rel="stylesheet" href="./profit.css?v=cost-v1">
-  <link rel="stylesheet" href="./ui.css?v=layout1">
+  <script src="./preview-data.js?v=fx101"></script>
+<link rel="stylesheet" href="./logistics-flow.css?v=fx101">
+<link rel="stylesheet" href="./profit.css?v=fx101">
+  <link rel="stylesheet" href="./ui.css?v=fx101">
 <script src="./reset-preview.js"></script></head>
 <body>
   <aside class="erp-preview-banner"><strong>ERP 测试版</strong><span>测试环境 · 订单时间按墨西哥城显示。</span></aside>
@@ -189,7 +189,7 @@
                     <label>总 Shipment ID<input name="masterId" list="master-list" placeholder="同批多票填写相同 ID" /></label><datalist id="master-list"></datalist>
                     <label data-field-label="客户单号">客户单号<input name="customerOrderNo" placeholder="客户单号" /></label>
                     <label data-field-label="平台">平台 *<input name="platform" value="美客多" list="platform-options" placeholder="选择或输入平台" required /></label>
-                    <label data-field-label="店铺">店铺<input name="store" list="store-options" placeholder="选择或输入店铺" /></label>
+                    <label data-field-label="店铺">店铺<select name="store" id="shipment-store" required></select></label>
                     <label data-field-label="平台货件号">平台货件号<input name="platformShipmentNo" placeholder="请输入平台货件号" /></label>
                     <label data-field-label="下单日期">下单日期<input name="orderDate" type="text" data-date-input readonly placeholder="选择日期" /></label>
                     <label data-field-label="状态">状态
@@ -256,7 +256,7 @@
           </div>
           <datalist id="platform-options"></datalist>
           <datalist id="provider-options"></datalist>
-          <datalist id="store-options"></datalist>
+
           <datalist id="channel-options"></datalist>
         </section>
 
@@ -414,14 +414,14 @@
   <div id="toast" class="toast hidden"></div>
 
   <!-- 物流系统JS（不修改）-->
-  <script src="./shipment-data.js?v=inventory4"></script>
-  <script src="./app.js?v=inventory4"></script>
+  <script src="./shipment-data.js?v=fx101"></script>
+  <script src="./app.js?v=fx101"></script>
   <!-- 统一适配层 -->
-  <script src="./logistics-flow.js?v=inventory4"></script>
-  <script src="./profit.js?v=daily4"></script>
-  <script src="./ad-journal.js?v=daily4"></script>
-  <script src="./listing.js?v=board7"></script>
-  <script src="./erp.js?v=board7"></script>
+  <script src="./logistics-flow.js?v=fx101"></script>
+  <script src="./profit.js?v=fx101"></script>
+  <script src="./ad-journal.js?v=fx101"></script>
+  <script src="./listing.js?v=fx101"></script>
+  <script src="./erp.js?v=fx101"></script>
   <!-- 单品广告诊断（ad_records）独立渲染 -->
   <script>
   (function() {
@@ -545,7 +545,7 @@
     function loadFilters() {
       previewData.request(API_BASE+'/stores').then(function(r){return r.json()}).then(function(list){
         if(!fStore) return; fStore.length = 1;
-        list.forEach(function(s){ var o=document.createElement('option'); o.value=s; o.textContent=s; fStore.appendChild(o); });
+        shopDirectory.names().forEach(function(s){ var o=document.createElement('option'); o.value=s; o.textContent=s; fStore.appendChild(o); });
       });
       previewData.request(API_BASE+'/skus').then(function(r){return r.json()}).then(function(list){
         if(!fSku) return; fSku.length = 1;

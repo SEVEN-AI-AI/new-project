@@ -619,8 +619,9 @@
       setShippingOptions('provider', configured, '请选择货代');
       setShippingOptions('platform', [...shopDirectory.platforms().map(platform=>({platform})),...records]);
       declarationForm.elements.platform.value = '美客多';
-      byId('declaration-store-options').replaceChildren(...[...new Set([...shopDirectory.codes(), ...records.map((record) => record.store)]
-        .filter((store) => /^[a-z0-9][a-z0-9_-]{0,29}$/i.test(store || '')))].map((store) => new Option(store)));
+      const codes=shopDirectory.codes();
+      declarationForm.elements.store.replaceChildren(new Option(codes.length?'请选择店铺':'请先在店铺管理新增并启用店铺',''),
+        ...codes.map(code=>new Option(shopDirectory.name(code)+' · '+code,code)));
     } catch {
       setMessage('product-status', '无法读取现有货件，请检查浏览器的站点存储设置。');
       return;

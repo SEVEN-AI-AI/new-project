@@ -3,7 +3,7 @@
 const host=document.querySelector('#shop-report');
 if(!host){location.replace('./erp.html?view=store-overview');return}
 const root=host.attachShadow({mode:'open'});
-root.innerHTML='<link rel="stylesheet" href="./store.css?v=board7"><div id="app"></div><div role="tooltip" id="tip" hidden></div>';
+root.innerHTML='<link rel="stylesheet" href="./store.css?v=fx101"><div id="app"></div><div role="tooltip" id="tip" hidden></div>';
 const app=root.querySelector('#app'),tip=root.querySelector('#tip');
 const shop='跨境1店',esc=escapeHtml,day=(date,n)=>new Date(Date.parse(date)+86400000*n).toISOString().slice(0,10);
 let view,rows,ads,profit,products,rate,end,latest,inventory,mode=0,metric='gain',currency='RMB',daily=false,page=0,q='',version=0;
@@ -59,7 +59,7 @@ function stock(){
 async function open(id){
  const ticket=++version;
  view=id;tip.hidden=true;page=0;app.innerHTML='<p>正在核对订单与广告数据…</p>';
- if(!shopDirectory.active(shop)){app.textContent='跨境1店已停用';return}
+ if(!shopDirectory.active(shop)){app.textContent='请先在店铺管理新增并启用跨境1店';return}
  try{
  const [batch,resolve,catalog,raw,earnings]=await Promise.all([previewData.orderBatch(),listing.orderResolver(),listing.catalog(),listing.daily({includePending:true}),previewData.get('/profit')]);
  if(ticket!==version)return;
@@ -76,7 +76,8 @@ async function open(id){
  }
  const cfg=JSON.parse(localStorage.getItem(storageKey+'.pricing.1')||'{}').stores?.find(x=>shopDirectory.identity(x.id)===shopDirectory.identity(shop));
  const usd=cfg?.usd>0?cfg.usd:.05,cny=cfg?.cny>0?cfg.cny:2.97;
- rate={USD:1,MXN:1/usd,RMB:1/usd/cny,reference:!(cfg?.usd>0&&cfg?.cny>0)};
+ const fx=erpFx.at();
+ rate=fx?{USD:1,MXN:1/fx.usd,RMB:1/fx.usd/fx.cny,date:fx.date}:{USD:1,MXN:1/usd,RMB:1/usd/cny,reference:!(cfg?.usd>0&&cfg?.cny>0)};
  inventory=stock();
  latest=[...paid].sort().at(-1)||[...advertised].sort().at(-1);
  if(!latest)latest=day(inventory.today,-1);
@@ -112,7 +113,7 @@ function render(){
  const inv=inventory,amount=v=>inv.missing?'—':cash(v/rate.RMB);
  app.innerHTML=header()+buttons([[0,'单日'],[1,'近 7 天'],[2,'近 30 天']],mode,'mode')+
  '<label class=end>统一币种 <select id=currency>'+['RMB','USD','MXN'].map(x=>'<option '+(x===currency?'selected':'')+'>'+x+'</option>').join('')+'</select></label></div>'+
- '<p class=note>'+range(end)+' · 墨西哥城时间　'+(rate.reference?'参考汇率（待确认）':'利润表汇率')+'　1 USD = '+num(rate.MXN,4)+' MXN = '+num(rate.RMB,4)+' RMB</p>'+
+ '<p class=note>'+range(end)+' · 墨西哥城时间　'+(rate.date?'欧洲央行 '+rate.date:rate.reference?'参考汇率（待确认）':'利润表汇率')+'　1 USD = '+num(rate.MXN,4)+' MXN = '+num(rate.RMB,4)+' RMB</p>'+
  '<p class=note>已同步订单 '+dates(end,n).filter(x=>paid.has(x)).length+'/'+n+' 天，广告 '+dates(end,n).filter(x=>advertised.has(x)).length+'/'+n+' 天。缺少完整周期、定价或可比数据时显示 —。</p>'+
  '<div class=grid>'+cards+'</div><div class=split><section class=panel><div class=bar><h3>经营趋势</h3>'+buttons([["gain","盈亏"],["sales","销售额"],["ad","广告花费"],["roi","ROI"],["tacos","TACOS"]],metric,'metric')+'</div>'+chart(n)+'</section>'+
  '<section class=panel><h3>'+labels.stock+help('stock')+'</h3><p class=note>'+inv.today+' · '+currency+'</p><strong class=big>'+amount(inv.total)+'</strong><p>'+labels.old+help('old')+'　<b class=red>'+amount(inv.old)+'</b></p><div class=track><div style="background:#e16a62;width:'+(inv.total&&!inv.missing?inv.old/inv.total*100:0)+'%"></div></div><p class=note>'+(inv.missing?inv.missing+' 件缺少采购价':'超期占比 '+(inv.total?pct(inv.old/inv.total):'—'))+'</p></section></div>'+

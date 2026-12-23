@@ -128,7 +128,7 @@ window.listing = (() => {
       const [store,site,platformSku]=JSON.parse(id);
       if(!all.has(id))all.set(id,{store,site,platformSku,items:new Set()});
     }
-    const list=[...all.values()],bound=r=>products.get(map.get(key(r)));
+    const list=[...all.values()].filter(r=>shopDirectory.active(r.store)),bound=r=>products.get(map.get(key(r)));
     const latest=raw.map(a=>a.date).sort().at(-1);
     const batch=raw.filter(a=>a.date===latest&&shopDirectory.active(a.store));
     const total=field=>batch.reduce((sum,a)=>sum+a.metrics[field],0);
@@ -166,9 +166,10 @@ window.listing = (() => {
     file.onchange=async()=>{try{if(file.files[0]){await ingest(JSON.parse(await file.files[0].text()));await render()}}catch(e){alert(e.message)}};
     const dialog=el('dialog');
     function edit(r){
+      if(!shopDirectory.names().length){alert('请先在店铺管理新增并启用店铺');return}
       const current=r&&map.get(key(r));
       dialog.innerHTML=`<form><h3>${current?'解除配对':'新增配对'}</h3>
-        <label>店铺 · 墨西哥站 MLM<select name="store">${[...new Set([r?.store||'跨境1店',...shopDirectory.names()])].map(s=>'<option>'+esc(s)+'</option>').join('')}</select></label>
+        <label>店铺 · 墨西哥站 MLM<select name="store">${shopDirectory.names().map(s=>'<option '+(shopDirectory.same(s,r?.store)?'selected':'')+'>'+esc(s)+'</option>').join('')}</select></label>
         <label>平台 SKU<input name="platformSku" required value="${esc(r?.platformSku)}"></label>
         <label>产品表 SKU<select name="sku" required><option value="">请选择产品</option>${current?'<option selected>'+esc(current)+'</option>':[...products.values()].map(p=>'<option value="'+esc(p.sku)+'">'+esc(p.sku)+' · '+esc(p.name)+'</option>').join('')}</select></label>
         <div role="alert"></div><div class="product-actions"><button type="button" class="ghost-btn">取消</button><button class="lf-main">${current?'确认解绑':'保存配对'}</button></div></form>`;

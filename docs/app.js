@@ -105,7 +105,7 @@ function filteredShipments() {
       || (ctx.shipmentIds.size ? ctx.shipmentIds.has(row.id) : rowTextMatch(row, state.search, ["trackingNo", "platform", "provider", "channel", "store"]));
     return searchMatch
       && (state.platform === "all" || row.platform === state.platform || row.cost?.platform === state.platform)
-      && (state.store === "all" || row.store === state.store)
+      && (state.store === "all" || shopDirectory.same(row.store,state.store))
       && (state.provider === "all" || row.provider === state.provider)
       && (state.status === "all" || row.status === state.status);
   });
@@ -114,7 +114,7 @@ function filteredShipments() {
 function filteredCosts() {
   const state = filterState();
   const ctx = searchContext();
-  const shipmentNosForStore = state.store === "all" ? null : new Set(shipments().filter((row) => row.store === state.store).map((row) => keyOf(row.trackingNo)));
+  const shipmentNosForStore = state.store === "all" ? null : new Set(shipments().filter((row) => shopDirectory.same(row.store,state.store)).map((row) => keyOf(row.trackingNo)));
   return costRows.filter((row) => {
     if (!shopDirectory.active(row.store)) return false;
     const searchMatch = !state.search
@@ -387,7 +387,9 @@ function updateDatalists() {
   };
   setOptions("#platform-options", [...shopDirectory.platforms(), ...allShipments.map((r) => r.platform), ...costRows.map((r) => r.platform)]);
   setOptions("#provider-options", [...allShipments.map((r) => r.provider), ...costRows.map((r) => r.provider)]);
-  setOptions("#store-options", [...shopDirectory.names(), ...allShipments.map((r) => r.store)]);
+  const picker=$("#shipment-store"),current=picker.value,names=shopDirectory.names();
+  picker.replaceChildren(new Option(names.length?"请选择店铺":"请先在店铺管理新增并启用店铺",""),...names.map(x=>new Option(x,x)));
+  picker.value=shopDirectory.name(current);
   setOptions("#channel-options", [...allShipments.map((r) => r.channel), ...costRows.map((r) => r.channel)]);
 }
 
@@ -400,8 +402,7 @@ function initFilters() {
   const currentProvider = $("#provider-filter").value || "all";
   $("#platform-filter").innerHTML = `<option value="all">全部平台</option>${platforms.map((p) => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join("")}`;
   $("#platform-filter").value = platforms.includes(currentPlatform) ? currentPlatform : "all";
-  const storeSource = allShipments.filter((row) => $("#platform-filter").value === "all" || row.platform === $("#platform-filter").value || row.cost?.platform === $("#platform-filter").value);
-  const stores = [...new Set(storeSource.map((r) => r.store).filter(Boolean))].sort();
+  const stores = shopDirectory.names();
   $("#store-filter").innerHTML = `<option value="all">全部店铺</option>${stores.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("")}`;
   $("#provider-filter").innerHTML = `<option value="all">全部服务商</option>${providers.map((p) => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join("")}`;
   $("#store-filter").value = stores.includes(currentStore) ? currentStore : "all";
@@ -485,7 +486,7 @@ function fillForm(row) {
   form.elements.quotedCbmRate.value = "";
   Object.entries(row).forEach(([key, value]) => {
     const field = form.elements[key];
-    if (field) field.value = value ?? "";
+    if (field) field.value = key==="store"?shopDirectory.name(value):value ?? "";
   });
   form.elements.recordId.value = row.id;
   $("#shipment-receive").dataset.key=row.id;
