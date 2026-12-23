@@ -1,16 +1,16 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><script src="./shop-directory.js?v=fx101"></script><link rel="stylesheet" href="./dialog-standard.css?v=fx101">
+<head><script src="./shop-directory.js?v=orders103"></script><link rel="stylesheet" href="./dialog-standard.css?v=orders103">
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>美客多ERP系统</title>
-  <link rel="stylesheet" href="./styles.css?v=fx101" />
-  <link rel="stylesheet" href="./erp.css?v=fx101" />
+  <link rel="stylesheet" href="./styles.css?v=orders103" />
+  <link rel="stylesheet" href="./erp.css?v=orders103" />
   <link rel="stylesheet" href="./preview.css" />
-  <script src="./preview-data.js?v=fx101"></script>
-<link rel="stylesheet" href="./logistics-flow.css?v=fx101">
-<link rel="stylesheet" href="./profit.css?v=fx101">
-  <link rel="stylesheet" href="./ui.css?v=fx101">
+  <script src="./preview-data.js?v=orders103"></script>
+<link rel="stylesheet" href="./logistics-flow.css?v=orders103">
+<link rel="stylesheet" href="./profit.css?v=orders103">
+  <link rel="stylesheet" href="./ui.css?v=orders103">
 <script src="./reset-preview.js"></script></head>
 <body>
   <aside class="erp-preview-banner"><strong>ERP 测试版</strong><span>测试环境 · 订单时间按墨西哥城显示。</span></aside>
@@ -88,7 +88,7 @@
           <div class="nav-group" data-group="ads">
             <p class="nav-section-title">广告管理</p>
               <button class="nav-btn ad-nav-btn" data-view="ad-dashboard">
-                <span class="nav-icon" aria-hidden="true">&#9641;</span> &#24215;&#38138;&#32463;&#33829;&#24635;&#35272;
+                <span class="nav-icon" aria-hidden="true">&#9641;</span> 店铺指标
               </button>
               <button class="nav-btn ad-nav-btn" data-view="ad-profit">
                 <span class="nav-icon" aria-hidden="true">&#9636;</span> &#27599;&#26085;&#30408;&#21033;&#34920;
@@ -178,6 +178,7 @@
         <section id="create" class="view logistics-module">
           <div class="form-page">
             <div class="form-main">
+              <div class="lf-head" id="history-tools"><button type="button" class="lf-main" id="history-import">导入历史货件</button><button type="button" class="lf-plain" id="history-template">下载导入模板</button><input hidden type="file" id="history-file" accept=".xlsx,.xls"></div>
               <form id="shipment-form">
                 <input name="recordId" type="hidden" />
                 <section class="form-panel">
@@ -414,14 +415,14 @@
   <div id="toast" class="toast hidden"></div>
 
   <!-- 物流系统JS（不修改）-->
-  <script src="./shipment-data.js?v=fx101"></script>
-  <script src="./app.js?v=fx101"></script>
+  <script src="./shipment-data.js?v=orders103"></script>
+  <script src="./app.js?v=orders103"></script>
   <!-- 统一适配层 -->
-  <script src="./logistics-flow.js?v=fx101"></script>
-  <script src="./profit.js?v=fx101"></script>
-  <script src="./ad-journal.js?v=fx101"></script>
-  <script src="./listing.js?v=fx101"></script>
-  <script src="./erp.js?v=fx101"></script>
+  <script src="./logistics-flow.js?v=orders103"></script>
+  <script src="./profit.js?v=orders103"></script>
+  <script src="./ad-journal.js?v=orders103"></script>
+  <script src="./listing.js?v=orders103"></script>
+  <script src="./erp.js?v=orders103"></script>
   <!-- 单品广告诊断（ad_records）独立渲染 -->
   <script>
   (function() {

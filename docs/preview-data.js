@@ -61,13 +61,22 @@ window.previewData = (() => {
     }
     return count+ids.size;
   }
-  async function orderBatch(){
+  async function orderHistory(){
     if(location.origin!=='http://127.0.0.1:4877')return null;
     const response=await fetch('/orders.json',{cache:'no-store'});
     if(!response.ok)throw Error('订单数据加载失败');
     const batch=await response.json();
-    if(batch.store!=='跨境1店'||!batch.paid.every(r=>r.store===batch.store&&r.date===batch.date))throw Error('订单批次不匹配');
+    if(batch==null)return null;
+    const seen=new Set();
+    for(const b of [batch].flat()){
+      if(!b?.store||!/^\d{4}-\d\d-\d\d$/.test(b.date)||!Array.isArray(b.paid)||!b.paid.every(r=>r.store===b.store&&r.date===b.date)||seen.has(b.store+'|'+b.date))throw Error('订单批次不匹配');
+      seen.add(b.store+'|'+b.date);
+    }
     return batch;
+  }
+  async function orderBatch(){
+    const batch=await orderHistory();
+    return [batch].flat().filter(b=>b?.store==='跨境1店').sort((a,b)=>b.date.localeCompare(a.date))[0]||null;
   }
   function totals(orders, ads) {
     orders=orders.filter(row=>!row.status||row.status==='paid');
@@ -458,5 +467,5 @@ window.previewData = (() => {
     }
   }
 
-  return { orderBatch, orderCount, request, get, post: change, put: change, remove: change, exportAds, escape, today };
+  return { orderHistory, orderBatch, orderCount, request, get, post: change, put: change, remove: change, exportAds, escape, today };
 })();

@@ -31,7 +31,7 @@
   };
 
   const adTitles = {
-    'ad-dashboard': '店铺经营总览',
+    'ad-dashboard': '店铺指标',
     'ad-profit': '每日盈利表',
     'ad-detail': '单品广告诊断',
   };

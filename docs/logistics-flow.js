@@ -159,18 +159,23 @@
       table(["图片 / SKU","实收",...dates.map(d=>btn(d+" ▾","date",d)),"累计实送","在库","占用","可派送","操作"],lines,"点击「增加 SKU」添加产品，或从美客多下单带入货件。")+
       note("墨西哥当地时间 · 点击日期改期或删除，点击格内 ＋ 新增派送，点击时间修改记录。汇总仅含当前显示行。");
   }
+  function syncLines(records){
+    if(version!==localStorage.getItem(key))read();
+    let changed=false;
+    for(const r of records){
+      const items=r.declarationItems||[];
+      if(has(r.id)||!items.length||!r.store||items.some(x=>!x.sku||!(Number(x.quantity)>0)))continue;
+      for(const x of items)db.lines.push(newLine({ticket:r.id,sku:x.sku,store:r.store,date:r.orderDate||today(),batch:r.masterId||r.orderDate||today(),warehouse:"墨西哥海外仓",qty:Number(x.quantity),ship:x.platformShipmentNo||(items.length===1?r.platformShipmentNo||"":""),pack:x.unitsPerCarton,boxes:x.cartons}));
+      if(r.paidDate)db.payments[r.id]={date:r.paidDate,amount:r.fee};
+      changed=true;
+    }
+    if(changed){const serialized=JSON.stringify(db);try{localStorage.setItem(key,serialized);version=serialized}catch(e){read();throw e}}
+
+  }
   function render(){
     all=shipments();
     if(version!==localStorage.getItem(key))read();
-    let changed=false;
-    for(const r of all){
-      const items=r.declarationItems||[];
-      if(has(r.id)||!items.length||!r.store||items.some(x=>!x.sku||!(Number(x.quantity)>0)))continue;
-      for(const x of items)db.lines.push(newLine({ticket:r.id,sku:x.sku,store:r.store,date:r.orderDate||today(),batch:r.masterId||r.orderDate||today(),warehouse:"墨西哥海外仓",qty:Number(x.quantity),ship:items.length===1?r.platformShipmentNo||"":"",pack:x.unitsPerCarton,boxes:x.cartons}));
-      changed=true;
-    }
-    if(changed){const serialized=JSON.stringify(db);localStorage.setItem(key,serialized);version=serialized}
-
+    syncLines(all);
     $("#master-list").innerHTML=options(all.map(r=>r.masterId));
     $("#group-count").textContent="勾选同一货代的货件，可一次关联多票";
     page=document.querySelector(".flow-page.active");
@@ -478,6 +483,6 @@
       read();render();
     }
   });
-  window.flow={render,locked,validate,master};
+  window.flow={render,syncLines,locked,validate,master};
   renderAll();
 })();

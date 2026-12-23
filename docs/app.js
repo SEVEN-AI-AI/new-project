@@ -794,3 +794,142 @@ renderAll();
 
 
 
+
+// Historical shipment workbook import
+;(()=>{
+'use strict';
+const labels=['物流单号','店铺','服务商','下单日期','SKU','总数量','箱数','平台货件号','总 Shipment ID','客户单号','物流渠道','总方数','账单方数','每方报价','实重(KG)','费用(￥)','付款日期','送仓日期','实际开船日期','实际到港日期','卡派时间','海外仓到货时间','承诺天数','备注'];
+const aliases={'物流商单号':0,'归属店铺':1,'店铺编号':1,'货代':2,'型号':4,'数量':5,'送仓件数':6,'体积(CBM)':11,'单价':13,'待付金额':15,'头程费用':15,'到货日期':21};
+const dlg=document.createElement('dialog'),h=escapeHtml;
+dlg.className='lf-dialog';dlg.id='history-preview';document.body.append(dlg);
+function show(body,apply){
+ dlg.innerHTML='<div class="lf-head"><h3>历史货件导入</h3><button class="lf-plain">关闭</button></div>'+body+'<p role="alert" style="white-space:pre-wrap;color:#b42318"></p>'+(apply?'<button class="lf-main">确认导入</button>':'');
+ dlg.querySelector('button').onclick=()=>dlg.close();
+ if(apply)dlg.querySelector('.lf-main').onclick=apply;
+ if(!dlg.open)dlg.showModal();
+}
+let lib;
+async function excel(){
+ if(window.XLSX)return XLSX;
+ if(!lib)lib=new Promise((resolve,reject)=>{
+  const s=document.createElement('script');s.src='./vendor/xlsx-0.20.3.full.min.js';
+  s.onload=()=>resolve(window.XLSX);s.onerror=()=>{lib=null;reject(Error('Excel 组件加载失败，请重试'))};document.head.append(s);
+ });
+ return lib;
+}
+function error(e){show('<p>未导入任何货件</p>');dlg.querySelector('[role=alert]').textContent=e.message}
+$('#history-template').onclick=async()=>{
+ try{
+  const x=await excel(),u=x.utils,b=u.book_new(),sheet=u.aoa_to_sheet([labels]);
+  sheet['!cols']=labels.map(()=>({wch:20}));sheet['!autofilter']={ref:'A1:X1'};
+  u.book_append_sheet(b,sheet,'历史货件');
+  const notes=u.aoa_to_sheet([
+   ['填写项','规则'],
+   ['必填前六列','物流单号、已启用的店铺名称或编号、服务商、下单日期、SKU、总数量（此行 SKU 件数）。'],
+   ['同票多款','一行一个 SKU。相同物流单号合为一票，前六列逐行填。箱数按行相加，平台货件号可不同。'],
+   ['整票字段','总方数、账单方数、实重、费用等整票字段仅填一次或重复相同值。费用和每方报价使用人民币。'],
+   ['日期','用 YYYY-MM-DD。填付款日期表示已付，须填费用。到货不自动登记入库。'],
+   ['编号','长编号及含前导零的编号用文本格式。一个总 Shipment ID 可对应同一货代多票。'],
+   ['检查','单号已存在、同票重复 SKU 和平台货件号或数据冲突时整批不写入。请先核对预览。']
+  ]);notes['!cols']=[{wch:20},{wch:110}];u.book_append_sheet(b,notes,'填写说明');
+  x.writeFile(b,'历史货件导入模板.xlsx');
+ }catch(e){error(e)}
+};
+function parse(x,sheet,date1904){
+ if(!sheet||!sheet['!ref'])throw Error('首个工作表为空');
+ const range=x.utils.decode_range(sheet['!ref']);
+ if(range.e.r>50000||range.e.c>255)throw Error('请精简首个工作表至 50000 行、256 列以内');
+ const table=x.utils.sheet_to_json(sheet,{header:1,raw:false,defval:'',blankrows:true});
+ const keys=table.shift().map(v=>String(v).trim());
+ const idx=labels.map((label,i)=>keys.includes(label)?keys.indexOf(label):keys.findIndex(k=>Object.hasOwn(aliases,k)&&aliases[k]===i));
+ const missing=labels.slice(0,6).filter((_,i)=>idx[i]<0);
+ if(missing.length)throw Error('缺少表头：'+missing.join('、'));
+ const existing=rawShipments(),known=new Set(existing.map(r=>keyOf(r.trackingNo))),groups=new Map(),masters=new Map(existing.filter(r=>r.masterId).map(r=>[r.masterId,r.provider]));
+ const errors=[];
+ table.forEach((line,index)=>{
+  if(!line.some(v=>String(v).trim()))return;
+  try{
+   const get=i=>{
+    const v=String(line[idx[i]]??'').trim();
+    if(/[<>]/.test(v))throw Error(labels[i]+' 含不支持的符号');
+    if(!v&&i<6)throw Error('请填写'+labels[i]);
+    return v;
+   };
+   function number(i,min=0,integer=false){
+    const value=get(i);if(!value)return null;
+    const raw=sheet[x.utils.encode_cell({r:range.s.r+index+1,c:range.s.c+idx[i]})];
+    const n=raw?.t==='n'?raw.v:Number(value.replace(/^\s*[¥￥]/,'').replace(/,(?=\d{3}(?:,|\.|$))/g,''));
+    if(!Number.isFinite(n)||n<min||integer&&!Number.isSafeInteger(n))throw Error(labels[i]+' 数字无效');
+    return n;
+   }
+   function date(i){
+    let v=get(i);if(!v)return '';
+    const cell=sheet[x.utils.encode_cell({r:range.s.r+index+1,c:range.s.c+idx[i]})];
+    if(cell?.t==='n'&&cell.v>0&&cell.v<100000){
+     const d=x.SSF.parse_date_code(cell.v,{date1904});v=d.y+'-'+d.m+'-'+d.d;
+    }
+    const m=v.match(/^(\d{4})[./-](\d\d?)[./-](\d\d?)(?:[ T].*)?$/);
+    const iso=m&&[m[1],m[2].padStart(2,'0'),m[3].padStart(2,'0')].join('-');
+    if(!iso||!Number.isFinite(Date.parse(iso))||new Date(iso).toISOString().slice(0,10)!==iso)throw Error(labels[i]+' 日期无效');
+    return iso;
+   }
+   const trackingNo=get(0),key=keyOf(trackingNo),store=shopDirectory.name(get(1));
+   if(known.has(key))throw Error('物流单号已存在 '+trackingNo);
+   if(!store||!shopDirectory.active(store))throw Error('未登记或已停用的店铺 '+get(1));
+   const fields={store,provider:get(2),orderDate:date(3),masterId:get(8),customerOrderNo:get(9),channel:get(10),volume:number(11),billedVolume:number(12),quotedCbmRate:number(13),weight:number(14),fee:number(15),paidDate:date(16),warehouseDate:date(17),departureDate:date(18),portArrivalDate:date(19),truckDate:date(20),overseasArrivalDate:date(21),promisedDays:number(22,0,true),remark:get(23)};
+   const r=groups.get(key)||{trackingNo,id:'history-'+crypto.randomUUID(),platform:shopDirectory.platform(store),quantity:0,pieces:null,declarationItems:[]};
+   for(const [k,v] of Object.entries(fields)){
+    if(r[k]!=null&&r[k]!==''&&v!==null&&v!==''&&r[k]!==v)throw Error('同票信息不一致，请核对 '+trackingNo);
+    if(r[k]==null||r[k]==='')r[k]=v;
+   }
+   if(r.masterId){
+    if(masters.has(r.masterId)&&masters.get(r.masterId)!==r.provider)throw Error('同一总 Shipment ID 只能对应一个货代');
+    masters.set(r.masterId,r.provider);
+   }
+   const sku=get(4),quantity=number(5,1,true),cartons=number(6,1,true),platformShipmentNo=get(7);
+   if(r.declarationItems.some(a=>keyOf(a.sku)===keyOf(sku)&&keyOf(a.platformShipmentNo)===keyOf(platformShipmentNo)))throw Error('同票 SKU 和平台货件号重复 '+sku);
+   r.declarationItems.push({sku,quantity,cartons,platformShipmentNo,name:'',unitsPerCarton:cartons&&quantity%cartons===0?quantity/cartons:null,orderNo:get(9)});
+   r.quantity+=quantity;if(cartons)r.pieces+=cartons;
+   r.shipmentStatus=r.overseasArrivalDate?'完成':'在途';
+   r.platformShipmentNo=r.declarationItems.length===1?platformShipmentNo:'';
+   groups.set(key,r);
+  }catch(e){errors.push('第 '+(range.s.r+index+2)+' 行：'+e.message)}
+ });
+ const tickets=[...groups.values()];
+ for(const r of tickets){
+  if(r.paidDate&&r.fee==null)errors.push(r.trackingNo+' 已填付款日期，请补充费用');
+  if(r.pieces&&r.declarationItems.some(i=>!i.cartons))errors.push(r.trackingNo+' 箱数不完整，请全部填写或全部留空');
+  const ds=[r.orderDate,r.warehouseDate,r.departureDate,r.portArrivalDate,r.truckDate,r.overseasArrivalDate].filter(Boolean);
+  if(ds.some((d,i)=>i&&ds[i-1]>d))errors.push(r.trackingNo+' 物流日期先后顺序有误');
+  for(const item of r.declarationItems)item.orderNo=r.customerOrderNo;
+ }
+ if(errors.length)throw Error(errors.length+' 处错误\n'+errors.slice(0,30).join('\n'));
+ if(!tickets.length)throw Error('请在表头下填写货件数据');
+ return tickets;
+}
+$('#history-import').onclick=()=>$('#history-file').click();
+$('#history-file').onchange=async e=>{
+ const file=e.target.files[0];e.target.value='';if(!file)return;
+ try{
+  if(file.size>12*1024*1024)throw Error('单次导入文件请控制在 12 MB 内');
+  const x=await excel(),book=x.read(await file.arrayBuffer(),{type:'array',cellFormula:false});
+  const revision=localStorage.getItem(storageKey);
+  if(revision!==null&&JSON.stringify(customShipments)!==revision)throw Error('数据已变化，请刷新重试');
+  const tickets=parse(x,book.Sheets[book.SheetNames[0]],!!book.Workbook?.WBProps?.date1904);
+  show('<p>共 '+tickets.length+' 票 · '+sum(tickets.map(r=>r.quantity))+' 件。按物流单号合并，费用按整票计算。入库需另行登记。</p><div class="lf-scroll" style="max-height:50vh"><table><thead><tr><th>物流单号</th><th>店铺</th><th>货代</th><th>SKU × 件数</th><th>费用（元）</th><th>付款日期</th></tr></thead><tbody>'+tickets.map(r=>'<tr>'+[r.trackingNo,r.store,r.provider,r.declarationItems.map(i=>i.sku+' × '+i.quantity).join('、'),r.fee??'—',r.paidDate||'—'].map(v=>'<td>'+h(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>',()=>{
+   if(revision!==localStorage.getItem(storageKey))return error(Error('货件已更新，请重新导入核对'));
+   const before=customShipments;
+   try{
+    customShipments=[...tickets.map(({paidDate,...r})=>r),...before];
+    localStorage.setItem(storageKey,JSON.stringify(customShipments));
+    flow.syncLines(tickets);
+   }catch(err){
+    customShipments=before;
+    if(revision===null)localStorage.removeItem(storageKey);else localStorage.setItem(storageKey,revision);
+    return error(err);
+   }
+   dlg.close();initFilters();window.navigateERP('tracking');
+  });
+ }catch(err){error(err)}
+};
+})();

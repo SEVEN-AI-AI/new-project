@@ -5,7 +5,8 @@ if(!host){location.replace('./erp.html?view=store-overview');return}
 const root=host.attachShadow({mode:'open'});
 root.innerHTML='<link rel="stylesheet" href="./store.css?v=fx101"><div id="app"></div><div role="tooltip" id="tip" hidden></div>';
 const app=root.querySelector('#app'),tip=root.querySelector('#tip');
-const shop='跨境1店',esc=escapeHtml,day=(date,n)=>new Date(Date.parse(date)+86400000*n).toISOString().slice(0,10);
+let shop='跨境1店',orderShop='',period=7,start='',orderEnd='';
+const esc=escapeHtml,day=(date,n)=>new Date(Date.parse(date)+86400000*n).toISOString().slice(0,10);
 let view,rows,ads,profit,products,rate,end,latest,inventory,mode=0,metric='gain',currency='RMB',daily=false,page=0,q='',version=0;
 const num=(x,d=0)=>Number.isFinite(x)?x.toLocaleString('zh-CN',{minimumFractionDigits:d,maximumFractionDigits:d}):'—';
 const pct=x=>x==null?'—':num(x*100,2)+'%';
@@ -59,15 +60,18 @@ function stock(){
 async function open(id){
  const ticket=++version;
  view=id;tip.hidden=true;page=0;app.innerHTML='<p>正在核对订单与广告数据…</p>';
+ const orders=id==='store-orders';
+ shop=orders?(shopDirectory.active(orderShop)?orderShop:shopDirectory.active('跨境1店')?shopDirectory.name('跨境1店'):shopDirectory.names()[0]):'跨境1店';
+ if(orders&&!shop){app.textContent='请先在店铺管理新增并启用店铺';return}
  if(!shopDirectory.active(shop)){app.textContent='请先在店铺管理新增并启用跨境1店';return}
  try{
- const [batch,resolve,catalog,raw,earnings]=await Promise.all([previewData.orderBatch(),listing.orderResolver(),listing.catalog(),listing.daily({includePending:true}),previewData.get('/profit')]);
+ const [batch,resolve,catalog,raw,earnings]=await Promise.all([orders?previewData.orderHistory():previewData.orderBatch(),listing.orderResolver(),listing.catalog(),orders?[]:listing.daily({includePending:true}),orders?[]:previewData.get('/profit')]);
  if(ticket!==version)return;
  products=new Map(catalog.map(p=>[p.sku,p]));
  ads=raw.filter(r=>r.store===shop);profit=earnings.filter(r=>r.store===shop);
  paid.clear();advertised.clear();ads.forEach(r=>advertised.add(r.date));
  rows=[];
- for(const group of [batch].flat().filter(b=>b?.store===shop)){
+ for(const group of [batch].flat().filter(b=>b&&shopDirectory.same(b.store,shop))){
    paid.add(group.date);
    for(const l of group.paid){
      const sku=resolve(l);
@@ -78,11 +82,12 @@ async function open(id){
  const usd=cfg?.usd>0?cfg.usd:.05,cny=cfg?.cny>0?cfg.cny:2.97;
  const fx=erpFx.at();
  rate=fx?{USD:1,MXN:1/fx.usd,RMB:1/fx.usd/fx.cny,date:fx.date}:{USD:1,MXN:1/usd,RMB:1/usd/cny,reference:!(cfg?.usd>0&&cfg?.cny>0)};
- inventory=stock();
+ inventory=orders?{today:new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Mexico_City'}).format(new Date())}:stock();
  latest=[...paid].sort().at(-1)||[...advertised].sort().at(-1);
  if(!latest)latest=day(inventory.today,-1);
  const date=new URLSearchParams(location.search).get('day');
- end=date&&paid.has(date)?date:latest;
+ end=orders&&!period?orderEnd:date&&paid.has(date)?date:latest;
+ if(orders&&period)start=day(end,1-period);
  render();
  }catch(e){app.textContent='加载失败 · '+e.message;console.error(e)}
 }
@@ -130,22 +135,26 @@ function chart(n){
  return '<p class=note>近 '+ds.length+' 天 · '+labels[metric]+' · '+currency+'</p>'+(vs.every(v=>v==null)?'<p class=muted>暂无可核算数据</p>':'<svg viewBox="0 0 550 215">'+axis+points+'</svg>');
 }
 function detail(){
- app.innerHTML=header()+buttons([[0,'近 7 天逐日销量'],[1,'按日订单明细']],+daily,'daily')+'<input class=end id=find placeholder="搜索 SKU" type=search></div>'+
+ const n=dayDiff(start,end)+1;
+ const menus='<select id="order-shop" aria-label="店铺">'+shopDirectory.names().map(x=>'<option '+(x===shop?'selected':'')+'>'+esc(x)+'</option>').join('')+'</select>'+
+ '<select id="order-range" aria-label="销量周期">'+[7,14,30,0].map(x=>'<option value="'+x+'" '+(x===period?'selected':'')+'>'+(x?'近'+x+'天':'自定义日期')+'</option>').join('')+'</select>';
+ app.innerHTML='<div class="bar panel">'+menus+(period?'<small>'+start+' 至 '+end+'</small>':'<input id="order-start" aria-label="开始日期" type="date" value="'+start+'"> 至 <input id="order-end" aria-label="结束日期" type="date" value="'+end+'"><button data-apply="yes">查询</button><small role="alert" class="red"></small>')+
+ buttons([[0,'逐日销量'],[1,'按日订单明细']],+daily,'daily')+'<input class=end id=find placeholder="搜索 SKU" type=search></div>'+
  '<section class=panel><div class=bar><h3>订单与动销</h3><small class=end>USD　<span class=blue>逐日销量</span>　<span class=green>日均销量</span></small></div><div id=table></div>'+
- '<p class=note>墨西哥城时间 · 已同步 '+dates(end,7).filter(d=>paid.has(d)).length+'/7 天。基础列仅汇总已同步订单。日均销量按对应完整周期实售件数 ÷ 天数，缺数据标记 —。</p></section>';
+ '<p class=note>墨西哥城时间 · 已同步 '+[...paid].filter(d=>d>=start&&d<=end).length+'/'+n+' 天。基础列仅汇总已同步订单。'+(n>366?'超过 366 天时仅展示汇总，可切换按日订单明细。':'')+'日均销量按对应完整周期实售件数 ÷ 天数，缺数据标记 —。</p></section>';
  root.querySelector('#find').value=q;draw();
 }
 function draw(){
- const days=dates(end,7),groups=new Map();
+ const days=daily||dayDiff(start,end)>365?[]:dates(end,dayDiff(start,end)+1),groups=new Map();
  for(const row of rows){
-  if(!days.includes(row.date)||!row.sku.toLowerCase().includes(q.toLowerCase().trim()))continue;
+  if(row.date<start||row.date>end||!String(row.sku??'').toLowerCase().includes(q.toLowerCase().trim()))continue;
   const id=JSON.stringify([daily?row.date:end,row.paired,row.sku]);
   if(!groups.has(id))groups.set(id,[]);
   groups.get(id).push(row);
  }
  const list=[...groups.values()].sort((a,b)=>(daily?b[0].date.localeCompare(a[0].date):0)||sum(b,'quantity')-sum(a,'quantity'));
  const pages=Math.max(1,Math.ceil(list.length/10));page=Math.min(page,pages-1);
- const cols=[daily?'日期':'日期范围','店铺','图片','SKU','订单数','销售件数','GMV ($)','客单价 ($)',...(daily?[]:days.map(d=>d.slice(5))),...([7,14,30,60].map(n=>n+'天日销'))];
+ const cols=[daily?'日期':'日期范围','店铺','图片','SKU','订单数','销售件数','GMV ($)','客单价 ($)',...(daily?[]:days.map(d=>start.slice(0,4)===end.slice(0,4)?d.slice(5):d)),...([7,14,30,60].map(n=>n+'天日销'))];
  const cells=(a,tag)=>'<tr>'+a.map((v,i)=>'<'+tag+' class="'+(i===3?'pin':i>=cols.length-4?'avg':i>=8?'mov':'')+'">'+v+'</'+tag+'>').join('')+'</tr>';
  const body=list.slice(page*10,page*10+10).map(group=>{
   const r=group[0],to=daily?r.date:end,sales=sum(group,'sales'),orders=count(group);
@@ -153,15 +162,19 @@ function draw(){
   const at=d=>paid.has(d)?sum(history.filter(l=>l.date===d),'quantity'):'—';
   const avg=n=>dates(to,n).every(d=>paid.has(d))?num(sum(history.filter(l=>l.date<=to&&l.date>day(to,-n)),'quantity')/n,2):'—';
   const image=r.paired&&products.get(r.sku)?.image;
-  return cells([daily?to:days[0].slice(5)+' 至 '+to.slice(5),shop,image instanceof Blob?'<img width="36" height="36" alt="SKU" src="'+URL.createObjectURL(image)+'">':'—',esc(r.sku),orders,sum(group,'quantity'),num(sales,2),num(sales/orders,2),...(daily?[]:days.map(at)),...[7,14,30,60].map(avg)],'td');
+  return cells([daily?to:start+' 至 '+to,esc(shop),image instanceof Blob?'<img width="36" height="36" alt="SKU" src="'+URL.createObjectURL(image)+'">':'—',esc(r.sku),orders,sum(group,'quantity'),num(sales,2),num(sales/orders,2),...(daily?[]:days.map(at)),...[7,14,30,60].map(avg)],'td');
  }).join('');
- root.querySelector('#table').innerHTML='<div class=scroll><table><thead><tr><th colspan=8 class=g>基础及订单数据</th>'+(daily?'':'<th colspan=7 class="g mov">近 7 天逐日销量（件）</th>')+'<th colspan=4 class="g avg">日均销量（件 / 天）</th></tr>'+cells(cols,'th')+'</thead><tbody id=order-detail-tbody>'+(body||'<tr><td colspan="'+cols.length+'">暂无匹配订单</td></tr>')+'</tbody></table></div><div class=bar><small>共 '+list.length+' 条 · 每页 10 条</small><button class=end data-page="-1" '+(!page?'disabled':'')+'>上一页</button>'+(page+1)+' / '+pages+'<button data-page="1" '+(page===pages-1?'disabled':'')+'>下一页</button></div>';
+ root.querySelector('#table').innerHTML='<div class=scroll><table><thead><tr><th colspan=8 class=g>基础及订单数据</th>'+(!days.length?'':'<th colspan="'+days.length+'" class="g mov">'+days.length+' 天逐日销量（件）</th>')+'<th colspan=4 class="g avg">日均销量（件 / 天）</th></tr>'+cells(cols,'th')+'</thead><tbody id=order-detail-tbody>'+(body||'<tr><td colspan="'+cols.length+'">暂无匹配订单</td></tr>')+'</tbody></table></div><div class=bar><small>共 '+list.length+' 条 · 每页 10 条</small><button class=end data-page="-1" '+(!page?'disabled':'')+'>上一页</button>'+(page+1)+' / '+pages+'<button data-page="1" '+(page===pages-1?'disabled':'')+'>下一页</button></div>';
 }
 for(const ev of ['error','load'])root.addEventListener(ev,e=>{if(e.target.tagName==='IMG')URL.revokeObjectURL(e.target.src)},true);
 app.onclick=e=>{
  const a=e.target.dataset;if(!a)return;
  if(a.help)return reveal(e.target);
- if(a.mode!=null)mode=+a.mode;
+ if(a.apply){
+   const lo=root.querySelector('#order-start').value,hi=root.querySelector('#order-end').value;
+   if(!lo||!hi||lo>hi||lo.length!==10||hi.length!==10){root.querySelector('[role=alert]').textContent='请选择有效日期，开始日期不能晚于结束日期';return}
+   start=lo;orderEnd=end=hi;page=0;
+ }else if(a.mode!=null)mode=+a.mode;
  else if(a.metric)metric=a.metric;
  else if(a.daily!=null){daily=!!+a.daily;page=0}
  else if(a.page){page+=+a.page;return draw()}
@@ -170,8 +183,12 @@ app.onclick=e=>{
 };
 app.oninput=e=>{if(e.target.id==='find'){q=e.target.value;page=0;draw()}};
 app.onchange=e=>{
- if(e.target.id==='currency')currency=e.target.value;
- else if(e.target.type==='date'&&e.target.value&&e.target.validity.valid){end=e.target.value;page=0}
+ if(e.target.id==='order-shop'){orderShop=e.target.value;q='';return open(view)}
+ if(e.target.id==='order-range'){
+   period=+e.target.value;page=0;
+   if(period){end=latest;start=day(end,1-period)}else orderEnd=end;
+ }else if(e.target.id==='currency')currency=e.target.value;
+ else if(view!=='store-orders'&&e.target.type==='date'&&e.target.value&&e.target.validity.valid){end=e.target.value;page=0}
  else return;
  render();
 };
