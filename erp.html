@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="./responsive.css" />
   <script src="./erp-data.js?v=live104"></script>
 <link rel="stylesheet" href="./logistics-flow.css?v=live104">
-<link rel="stylesheet" href="./profit.css?v=live104">
+<link rel="stylesheet" href="./profit.css?v=select105">
   <link rel="stylesheet" href="./ui.css?v=live104">
 <script src="./v1-storage.js"></script></head>
 <body>
@@ -42,6 +42,11 @@
             <p class="nav-section-title">基础数据</p>
             <button class="nav-btn product-nav-link" type="button" data-view="products"><span class="nav-icon" aria-hidden="true">&#9638;</span> 产品表</button>
             <button class="nav-btn" type="button" data-view="listing"><span class="nav-icon" style="color:#0d9488">⇄</span> LISTING 配对表</button>
+          </div>
+          <div class="nav-group" data-group="selection">
+            <p class="nav-section-title">选品</p>
+            <button class="nav-btn" type="button" data-view="pick-calc"><span class="nav-icon" style="color:#326ae3">▦</span> 利润计算</button>
+            <button class="nav-btn" type="button" data-view="pick-pool"><span class="nav-icon" style="color:#00836a">☆</span> 选品池</button>
           </div>
           <div class="nav-group" data-group="business">
             <p class="nav-section-title">经营</p>
@@ -156,6 +161,8 @@
         <section id="erp-products" class="product-page" hidden></section>
         <section id="erp-store" class="store-module" hidden></section>
         <!-- ═══ 物流模块 ═══ -->
+        <section id="pick-calc" class="view logistics-module admin-page"></section>
+        <section id="pick-pool" class="view logistics-module admin-page"></section>
         <section id="profit" class="view logistics-module"></section>
         <section id="dashboard" class="view logistics-module active">
           <div class="kpi-grid" id="kpi-grid"></div>
@@ -419,10 +426,10 @@
   <script src="./app.js?v=live104"></script>
   <!-- 统一适配层 -->
   <script src="./logistics-flow.js?v=live104"></script>
-  <script src="./profit.js?v=live104"></script>
+  <script src="./profit.js?v=select105"></script>
   <script src="./ad-journal.js?v=live104"></script>
   <script src="./listing.js?v=live104"></script>
-  <script src="./erp.js?v=live104"></script>
+  <script src="./erp.js?v=select105"></script>
   <!-- 单品广告诊断（ad_records）独立渲染 -->
   <script>
   (function() {

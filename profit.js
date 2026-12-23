@@ -274,3 +274,127 @@ window.showProfit=()=>{
  }db.close()};
 };
 })();
+
+// Product selection: only explicit saves persist, in the current ERP environment.
+;(()=>{
+ const calcPage=document.getElementById('pick-calc'),pool=document.getElementById('pick-pool'),h=escapeHtml;
+ const headers='图片|产品名称|预计售价 (USD)|预计售价 (MXN)|采购成本 (MXN)|头程成本 (MXN)|退款损耗 (MXN)|平台佣金 (MXN)|预估税费 (MXN)|店铺税点 (MXN)|尾程运费 (MXN)|固定/其他成本 (MXN)|仓储费 (MXN)|实际广告费（税前）(MXN)|广告后单件利润 (MXN)|广告后利润率|广告后单件利润 (RMB)|盈亏平衡ACOS|采购单价 (RMB)|头程单件 (RMB)|广告前单件利润 (MXN)|广告前利润率|广告前单件利润 (RMB)|单件资金回报率（广告前）|目标ACOS|预计TACOS|目标广告费剩余额度（含税）(MXN)|竞品中位售价 (MXN)|相对竞品溢价率|包装长 (cm)|包装宽 (cm)|包装高 (cm)|单件毛重 (kg)|单件体积 (CBM)|单箱数量 (pcs)|海运报价 (RMB/CBM)|本批头程总费 (RMB)|整批备货成本 (RMB)|整批利润 (RMB)'.split('|');
+ const groups=[
+ ['商品与售价',[['name','产品名称'],['price','预计售价','MXN'],['peer','竞品中位售价','MXN'],['qty','备货数量','件'],['buy','采购单价','RMB'],['first','头程单件','RMB']]],
+ ['平台费用与营销',[['refund','退款损耗','%',3],['commission','平台佣金','%',20],['tax','预估税率','%',10.5],['shop','店铺税点','%',3],['last','尾程运费','MXN'],['other','固定 / 其他成本','MXN'],['storage','仓储费率','%',1],['ads','实际广告费（税前）','MXN'],['vat','广告费税率','%',16],['goal','目标广告后利润率','%',12]]],
+ ['包装与海运',[['l','包装长','cm'],['w','包装宽','cm'],['z','包装高','cm'],['kg','单件毛重','kg'],['pack','单箱数量','件'],['rate','海运报价','RMB/CBM',3200]]],
+ ['测算汇率',[['cny','1 人民币折合','MXN'],['usd','1 比索折合','USD']]]];
+ const fields=groups.flatMap(g=>g[1]),percent=new Set([15,17,21,23,24,25,28]);
+ const tips={17:'广告前利润率 ÷ (1 + 广告费税率)',23:'广告前单件利润 ÷ (采购成本 + 头程成本)',24:'(广告前利润率 − 目标广告后利润率) ÷ (1 + 广告费税率)',25:'含税广告费 ÷ 预计售价',26:'广告后单件利润 − 售价 × 目标广告后利润率，负值表示已超额',36:'包装长 × 宽 × 高 ÷ 1,000,000 × 海运报价 ÷ 单箱数量。按指定口径为单件分摊值。',37:'采购单价 × 备货数量',38:'广告后单件利润（RMB）× 备货数量'};
+ function compute(v){
+  const {price:p,buy,cny,usd,qty,pack,rate,l,w,z,peer}=v,vol=l*w*z/1e6,freight=pack&&vol&&v.rate!=null?vol*rate/pack:null;
+  const first=v.first??freight,t=1+v.vat/100,fees=[v.refund,v.commission,v.tax,v.shop].map(r=>p*r/100),storage=p*v.storage/100;
+  const cost=(buy+first)*cny,pre=p&&cny&&buy!=null&&first!=null?p-cost-fees.reduce((a,b)=>a+b,0)-v.last-v.other-storage:null;
+  const post=pre==null?null:pre-v.ads*t;
+  const nums=[null,null,p&&usd?p*usd:null,p,cny&&buy!=null?buy*cny:null,cny&&first!=null?first*cny:null,...fees,v.last??0,v.other??0,storage,v.ads??0,post,post==null?null:post/p,post==null?null:post/cny,pre==null?null:pre/p/t,buy,first,pre,pre==null?null:pre/p,pre==null?null:pre/cny,pre==null||!cost?null:pre/cost,pre==null?null:(pre/p-v.goal/100)/t,p?v.ads*t/p:null,post==null?null:post-p*v.goal/100,peer,p&&peer?p/peer-1:null,l,w,z,v.kg,vol||null,pack,rate,freight,qty&&buy!=null?buy*qty:null,qty&&post!=null?post/cny*qty:null];
+  return nums;
+ }
+ const fmt=(i,v)=>!Number.isFinite(v)?'—':percent.has(i)?(v*100).toFixed(2)+'%':i===33?v.toFixed(6):[29,30,31,32,34].includes(i)?String(v):v.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
+ const tone=(i,v)=>[14,15,16,20,21,22,26,38].includes(i)&&v!=null?v<0?'pk-loss':'pk-win':'';
+ const pic=r=>r.photo?'<img alt="产品图" src="'+h(r.photo)+'">':'＋ 图片';
+ const btn=(k,title,primary=false)=>'<button type="button" data-pick="'+k+'" class="lf-'+(primary?'main':'plain')+'">'+title+'</button>';
+ let editing,photo='',revision=0,loading=false,manual=false;
+ function dbAction(op,arg){
+  return new Promise((resolve,reject)=>{
+   const req=indexedDB.open(storageKey+'.selection',1);
+   req.onupgradeneeded=()=>req.result.createObjectStore('pool',{keyPath:'id'});
+   req.onerror=()=>reject(req.error);
+   req.onsuccess=()=>{
+    const db=req.result,tx=db.transaction('pool',op==='getAll'?'readonly':'readwrite'),store=tx.objectStore('pool');
+    const call=op==='getAll'?store.getAll():store[op](arg);
+    tx.oncomplete=()=>{db.close();resolve(call.result)};
+    tx.onabort=()=>{db.close();reject(tx.error)};
+   };
+  });
+ }
+ function field([k,label,u,def],data){
+  const val=data[k]??def??'';
+  const min=['pack','qty'].includes(k)?1:['price','cny','usd'].includes(k)?0.00000001:0;
+  return '<label>'+label+'<span><input name="'+k+'" '+(k==='name'?'maxlength="120" type="text" placeholder="填写产品名称"':'type="number" min="'+min+'" step="'+(['qty','pack'].includes(k)?1:'any')+'" '+(u==='%'?'max="100"':'')+' placeholder="'+(k==='first'?'按箱规自动算':['last','other','ads'].includes(k)?'0':'请输入')+'"')+(['name','price','buy','usd','cny'].includes(k)?' required':'')+' value="'+h(val)+'"><small>'+(u||'')+'</small></span></label>'
+ }
+ function table(records,actions){
+  return '<div class="pk-table"><table><thead><tr>'+headers.map((t,i)=>'<th title="'+h(tips[i]||t)+'">'+t+'</th>').join('')+(actions?'<th>操作</th>':'')+'</tr></thead><tbody>'+records.map(r=>'<tr data-key="'+r.id+'"><td>'+pic(r)+'</td><td>'+h(r.v.name||'待命名')+'</td>'+compute(r.v).slice(2).map((v,j)=>'<td class="'+tone(j+2,v)+'">'+fmt(j+2,v)+'</td>').join('')+(actions?'<td>'+btn('edit','编辑')+btn('remove','删除')+'</td>':'')+'</tr>').join('')+'</tbody></table></div>'
+ }
+ function form(row){
+  const token=++revision;editing=row?.id;photo=row?.photo||'';loading=false;manual=!!row;
+  const fx=erpFx.at(),data=row?.v||{cny:fx?.cny,usd:fx?.usd};
+  calcPage.innerHTML='<form class="pk-layout"><div>'+groups.map(([title,items],i)=>'<section class="pk-box"><h3>'+title+'</h3>'+(i===0?'<div class="pk-upload"><label id="pk-img">'+pic({photo})+'<input hidden type="file" accept="image/png,image/jpeg,image/webp"></label><span>点击上传或替换产品图片</span>'+btn('erase','移除图片')+'</div>':'')+'<div class="pk-grid">'+items.map(f=>field(f,data)).join('')+'</div>'+(i===2?'<p>本批头程总费按箱规体积 × 海运报价 ÷ 单箱数量计算。头程单件留空时自动采用此值，手填优先。</p>':i===3?'<p id="pk-rate"></p>'+btn('rates','使用最新汇率'):'')+'</section>').join('')+'</div><aside class="pk-box pk-summary"><h3>利润测算</h3><div id="pk-results"></div><p id="pk-msg" role="status"></p><div class="pk-buttons">'+btn('clear','不保存并清空')+'<button class="lf-main" type="submit">'+(row?'保存修改':'保存到选品池')+'</button></div></aside></form><section class="pk-box"><h3>选品明细</h3><div id="pk-details"></div></section>';
+  const f=calcPage.querySelector('form'),el=k=>f.elements.namedItem(k),msg=f.querySelector('#pk-msg'),rate=f.querySelector('#pk-rate');
+  rate.textContent=row?'已保存的测算汇率':fx?'欧洲央行 · '+fx.date:'等待获取汇率，也可手填';
+  function values(){return Object.fromEntries(fields.map(([k,,u])=>[k,k==='name'?el(k).value.trim():el(k).value===''?(u==='%'?0:null):Number(el(k).value)]))}
+  function draw(){
+   const v=values(),ns=compute(v);
+   el('first').placeholder=ns[36]==null?'按箱规自动算':'自动 '+fmt(36,ns[36]);
+   f.querySelector('#pk-results').innerHTML=[14,15,16,20,21,22,23,17,24,25,26,28,33,36,37,38].map(i=>'<div title="'+h(tips[i]||headers[i])+'"><span>'+headers[i]+'</span><strong class="'+tone(i,ns[i])+'">'+fmt(i,ns[i])+'</strong></div>').join('');
+   const wrap=calcPage.querySelector('#pk-details'),x=wrap.firstChild?.scrollLeft||0;
+   wrap.innerHTML=table([{v,photo}],false);wrap.firstChild.scrollLeft=x;
+   msg.textContent=ns[14]==null?'请补全售价、采购、头程或箱规及汇率。':'未保存的内容在离开页面后清空。';
+  }
+  function refresh(){
+   const r=erpFx.at();if(!r||token!==revision)return;
+   el('cny').value=r.cny;el('usd').value=r.usd;rate.textContent='欧洲央行 · '+r.date;draw();
+  }
+  if(!row)erpFx.update().then(()=>{if(!manual)refresh()});
+  f.oninput=e=>{if(['cny','usd'].includes(e.target.name)){manual=true;rate.textContent='手动汇率'}draw()};
+  const upload=f.querySelector('#pk-img'),file=upload.querySelector('input');
+  function setPhoto(src){photo=src;upload.innerHTML=pic({photo});upload.append(file);draw()}
+  file.onchange=async()=>{
+   const image=file.files[0];file.value='';if(!image)return;
+   loading=true;
+   try{
+    const bmp=await createImageBitmap(image);if(token!==revision){bmp.close();return}
+    const canvas=document.createElement('canvas'),scale=Math.min(1,800/Math.max(bmp.width,bmp.height));
+    canvas.width=Math.max(1,Math.round(bmp.width*scale));canvas.height=Math.max(1,Math.round(bmp.height*scale));
+    canvas.getContext('2d').drawImage(bmp,0,0,canvas.width,canvas.height);bmp.close();setPhoto(canvas.toDataURL('image/webp',.88));
+   }catch{msg.textContent='图片读取失败，请重新选择'}finally{if(token===revision)loading=false}
+  };
+  f.onclick=e=>{
+   const a=e.target.dataset.pick;
+   if(a==='erase'&&!loading)setPhoto('');
+   if(a==='clear'){form();window.scrollTo(0,0)}
+   if(a==='rates'){manual=false;refresh();erpFx.update().then(()=>{if(!manual)refresh()})}
+  };
+  f.onsubmit=async e=>{
+   e.preventDefault();const v=values();
+   if(loading){msg.textContent='请等待图片处理完成';return}
+   if(!v.name||!Number.isFinite(compute(v)[14])){msg.textContent='请填写产品名称、售价、采购、头程或完整箱规。';return}
+   const submit=f.querySelector('[type=submit]');submit.disabled=true;
+   try{await dbAction('put',{id:editing||crypto.randomUUID(),photo,v,time:Date.now()});if(token===revision)window.navigateERP('pick-pool')}
+   catch{msg.textContent='保存失败，请检查浏览器存储空间。';submit.disabled=false}
+  };
+  draw();
+ }
+ async function list(){
+  const token=++revision;
+  pool.innerHTML='<section class="pk-box"><div class="lf-head"><input type="search" placeholder="搜索产品名称" aria-label="搜索产品名称"><span></span>'+btn('new','＋ 新建测算',true)+'</div><div id="pk-list">读取中…</div><p>仅保存在当前浏览器，本页使用保存时的汇率。编辑后可更新汇率。</p></section>';
+  const target=pool.querySelector('#pk-list'),query=pool.querySelector('input');
+  try{
+   const rows=(await dbAction('getAll')).sort((a,b)=>b.time-a.time);if(token!==revision)return;
+   function draw(){
+    const result=rows.filter(r=>r.v.name.toLowerCase().includes(query.value.toLowerCase().trim()));
+    pool.querySelector('.lf-head span').textContent='共 '+result.length+' 款';
+    target.innerHTML=result.length?table(result,true):'<p>暂无匹配的产品。可在利润计算中保存感兴趣的产品。</p>';
+   }
+   query.oninput=draw;
+   pool.onclick=async e=>{
+    const a=e.target.dataset.pick;if(!a)return;
+    const row=rows.find(r=>r.id===e.target.closest('tr')?.dataset.key);
+    if(a==='new'||a==='edit'){window.navigateERP('pick-calc');if(row)form(row);window.scrollTo(0,0)}
+    if(a==='remove'&&row&&confirm('从选品池删除「'+row.v.name+'」？')){
+     try{await dbAction('delete',row.id);rows.splice(rows.indexOf(row),1);draw()}catch{alert('删除失败，请重试')}
+    }
+   };
+   draw();
+  }catch{target.textContent='选品池读取失败，请检查浏览器存储权限。'}
+ }
+ window.pickView=id=>{
+  revision++;calcPage.replaceChildren();pool.replaceChildren();photo='';
+  if(id==='pick-calc')form();
+  if(id==='pick-pool')list();
+ };
+})();
