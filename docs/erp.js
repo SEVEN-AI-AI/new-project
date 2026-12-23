@@ -20,7 +20,7 @@
   /* ═══════════════════════════════════════════════════════
      标题映射
      ═══════════════════════════════════════════════════════ */
-  const logisticsTitles = {listing:'LISTING 配对表', 'shop-admin':'店铺管理', profit: '利润表',
+  const logisticsTitles = {'pick-calc':'利润计算','pick-pool':'选品池',listing:'LISTING 配对表', 'shop-admin':'店铺管理', profit: '利润表',
     ...{"freight":"物流费用","ml-orders":"美客多下单","warehouse":"海外仓库存","dispatch":"送仓时间表"},
     'dashboard': '全链路经营总览',
     'create': '创建货件',
@@ -36,7 +36,7 @@
     'ad-detail': '单品广告诊断',
   };
 
-  const logisticsEyebrows = {listing:'基础数据', profit: '经营',
+  const logisticsEyebrows = {'pick-calc':'选品','pick-pool':'选品',listing:'基础数据', profit: '经营',
     'dashboard': '平均头程费.xlsx',
     'create': '新建记录',
     'tracking': '物流时效',
@@ -146,6 +146,7 @@
     const headerAvatar = $('#header-avatar');
     const sidebar = document.querySelector('.sidebar');
 
+    window.pickView(viewId);
     state.currentView = viewId;
     const route = new URL(location.href);
     route.searchParams.set('view', viewId);
