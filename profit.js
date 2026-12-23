@@ -85,13 +85,13 @@ function render(){
  urls.forEach(u=>URL.revokeObjectURL(u));urls=[];
  const fx=erpFx.at();
  if(!shop||!shopDirectory.active(shop)){
-   root.innerHTML='<div class="lf-head"><select id="pr-shop" disabled><option>暂无启用店铺</option></select>'+btn("前往店铺管理","shop")+'</div><p>请先在店铺管理中新增并启用店铺，再从产品表选择 SKU。</p>';
+   root.innerHTML='<div class="lf-head"><select id="pr-shop" disabled><option>暂无启用店铺</option></select></div><p>请先在店铺管理中新增并启用店铺，再从产品表选择 SKU。</p>';
    return;
  }
  const all=data.rows.filter(r=>shopDirectory.same(r.shop,shop)&&shopDirectory.active(shop)),active=all.filter(r=>!r.paused),s=config()||rates;
  const list=all.filter(r=>(mode==="all"||!!r.paused===(mode==="paused"))&&[r.sku].some(x=>keyOf(x).includes(keyOf(query))));
  const cols=["图片 / SKU","含税-售价<br>（USD）","含税-售价<br>（MXN）","采购","头程","退款占比","佣金","RFC-税率","店铺税点","尾程费用","固定成本","仓储费","广告费","折扣","毛利润<br>（MXN）","利润率","毛利润<br>（RMB）","头程运费","盈亏平衡ACOS","不含广告(MXN)","中VS墨","墨VS美","回报率","操作"];
- root.innerHTML=`<div class="lf-head"><select aria-label="利润店铺" id="pr-shop">${opts([...new Set([shop,...stores()])],shop)}</select>${btn("店铺管理","shop")}${btn("店铺税率与汇率","settings")}<span class="pr-space"></span>${btn("导入定价表","import")}${btn("＋ 新增 SKU","new","","main")}</div>
+ root.innerHTML=`<div class="lf-head"><select aria-label="利润店铺" id="pr-shop">${opts(stores(),shop)}</select>${btn("店铺税率与汇率","settings")}<span class="pr-space"></span>${btn("导入定价表","import")}${btn("＋ 新增 SKU","new","","main")}</div>
  <div class="pr-rate">RFC 税率 <b>${s.rfc}%</b>　店铺税点 <b>${s.tax}%</b>　1 RMB = ${fmt(fx?.cny??s.cny,6)} MXN　1 MXN = ${fmt(fx?.usd??s.usd,8)} USD　·　${fx?"欧洲央行参考汇率 "+fx.date:"未取得官方汇率，使用配置值"}</div>
  <div class="lf-stats"><div>启用 SKU<strong>${new Set(active.map(r=>r.sku)).size}</strong></div><div>启用方案<strong>${active.length}</strong></div><div>亏损方案<strong class="lf-red">${active.filter(r=>calc(r).gain<0).length}</strong></div><div>已暂停方案<strong>${all.length-active.length}</strong></div></div>
  <div class="lf-head">${[["active","启用中"],["paused","已暂停"],["all","全部"]].map(([k,t])=>btn(t,"mode",k,mode===k?"main":"plain")).join("")}<input id="pr-query" value="${h(query)}" placeholder="搜索 SKU"><span>共 ${list.length} 条 · 单件测算，金额默认 MXN</span></div>
@@ -256,7 +256,7 @@ function handle(e){
  const group=data.rows.filter(x=>shopDirectory.same(x.shop,shop)&&x.sku===r.sku&&!!x.paused===!!r.paused);
  popup((r.paused?"恢复":"暂停")+" · "+r.sku,`<div>${h(shop)} · 保留历史定价与其他店铺数据</div>`+(group.length>1?'<label>操作范围<select name="scope"><option value="all">该 SKU 全部方案</option><option value="one">仅当前方案</option></select></label>':""),"确认",f=>{const state=!r.paused;for(const x of f.elements.scope?.value==="all"?group:[r])x.paused=state});
  }
- if(pr==="shop")window.navigateERP("shop-admin");
+
  if(pr==="settings")popup(shop+" · 店铺参数",'<div class="lf-fields">'+Object.keys(rates).map(k=>field(k,(config()||rates)[k])).join("")+'</div><label><input type="checkbox" name="apply">同步更新本店所有方案（含暂停）</label>',"保存",f=>{const v=values(f);delete v.apply;Object.assign(ensure(),v,{source:"手动设置"});if(f.elements.apply.checked)data.rows.filter(x=>shopDirectory.same(x.shop,shop)).forEach(x=>Object.assign(x,v))});
  if(pr==="import")importDialog();
 }

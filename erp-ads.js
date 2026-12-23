@@ -314,7 +314,7 @@ const App = {
   },
 
   titles: {
-    'ad-dashboard': '广告总览',
+    'ad-dashboard': '店铺指标',
     'ad-profit': '每日盈利表',
     'ad-detail': '单品广告诊断',
     'ad-weekly': '周报分析',

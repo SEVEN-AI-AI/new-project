@@ -991,3 +991,14 @@
 .ad-module #weekly-table td:nth-child(n+3):nth-child(-n+6) { width: 120px; }
 .ad-module #weekly-table th:nth-child(n+7),
 .ad-module #weekly-table td:nth-child(n+7) { width: 190px; }
+
+.shell .app-header{padding:10px 20px; height:auto; min-height:68px;display:flex;flex-direction:row;align-items:center;gap:12px;flex-wrap:wrap}
+.app-header .brand{margin:0;flex-shrink:0}
+.app-header .header-right{margin-left:auto}
+.shell .layout>.sidebar{padding-top:12px}
+.page-tools .search-box[hidden]{display:none}
+.page-tools .search-box{width:min(260px,100%);flex-shrink:1}
+.page-head .page-tools{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px}
+#history-tools{display:flex;gap:8px;margin:12px 0;flex-wrap:wrap}
+#history-file[hidden]{display:none}
+@media(max-width:760px){.app-header .header-clocks{justify-content:flex-start}.app-header .header-right{margin-left:0}.app-header .header-time{font-size:12px}}

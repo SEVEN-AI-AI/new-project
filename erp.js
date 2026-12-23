@@ -31,7 +31,7 @@
   };
 
   const adTitles = {
-    'ad-dashboard': '店铺经营总览',
+    'ad-dashboard': '店铺指标',
     'ad-profit': '每日盈利表',
     'ad-detail': '单品广告诊断',
   };
@@ -146,6 +146,8 @@
     const headerAvatar = $('#header-avatar');
     const sidebar = document.querySelector('.sidebar');
 
+    const searchBox=$('#global-search').closest('.search-box');
+    searchBox.hidden=!['dashboard','tracking','costs','providers','alerts','freight','ml-orders','dispatch','warehouse'].includes(viewId);
     state.currentView = viewId;
     const route = new URL(location.href);
     route.searchParams.set('view', viewId);
@@ -288,7 +290,7 @@
       document.head.appendChild(cssLink);
 
       // 2. 动态加载广告JS（做 $ 函数隔离）
-      const resp = await fetch('./erp-ads.js?v=fx101', { cache: 'no-store' });
+      const resp = await fetch('./erp-ads.js?v=live104', { cache: 'no-store' });
       if (!resp.ok) throw new Error('加载广告JS失败');
       let code = await resp.text();
 
