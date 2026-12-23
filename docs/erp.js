@@ -53,7 +53,7 @@
 
   const embeddedViews = {
     products: '产品表',
-    'store-overview': '整体店铺数据',
+    'store-overview': '店铺看板',
     'store-orders': '订单明细',
   };
 
@@ -122,7 +122,7 @@
     const avatar = $('#header-avatar');
     avatar.style.background = avatar.style.boxShadow = '';
     avatar.textContent = 'E';
-    $('#page-eyebrow').textContent = name === 'products' ? '基础数据' : '店铺管理';
+    $('#page-eyebrow').textContent = name === 'products' ? '基础数据' : viewId === 'store-orders' ? '订单' : '店铺';
     $('#view-title').textContent = embeddedViews[viewId];
     activeNav(viewId);
     panel.setAttribute('aria-busy', 'true');

@@ -206,5 +206,5 @@ window.listing = (() => {
     photos=new Map([...products].map(([sku,p])=>[sku,p.image]));
     return row=>products.get(map.get(key({store:row.store,site:'MLM',platformSku:row.sku})))?.sku;
   }
-  return {render,daily,ingest,photoCell,orderResolver};
+  return {render,daily,ingest,photoCell,orderResolver,catalog};
 })();
