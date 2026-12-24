@@ -991,3 +991,11 @@
 .ad-module #weekly-table td:nth-child(n+3):nth-child(-n+6) { width: 120px; }
 .ad-module #weekly-table th:nth-child(n+7),
 .ad-module #weekly-table td:nth-child(n+7) { width: 190px; }
+#tracking .flow-bulk{display:flex;align-items:center;flex-wrap:nowrap;gap:8px;overflow-x:auto}
+#tracking .flow-bulk button{white-space:nowrap;flex:none;font-size:13px;padding:8px 12px}
+#tracking #group-count{font-size:12px;min-width:130px}
+@media(min-width:1101px){
+ .shell>.app-header{position:sticky;top:0;z-index:30}
+ .shell .layout>.sidebar{position:sticky;top:var(--erp-top,80px);align-self:start;height:calc(100dvh - var(--erp-top,80px));min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+ .shell .layout>.sidebar .nav{overflow:visible}
+}

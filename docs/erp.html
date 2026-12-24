@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>美客多ERP系统</title>
   <link rel="stylesheet" href="./styles.css?v=orders103" />
-  <link rel="stylesheet" href="./erp.css?v=orders103" />
+  <link rel="stylesheet" href="./erp.css?v=nav109" />
   <link rel="stylesheet" href="./preview.css" />
   <script src="./preview-data.js?v=orders103"></script>
 <link rel="stylesheet" href="./logistics-flow.css?v=orders103">
@@ -185,7 +185,7 @@
         <section id="create" class="view logistics-module">
           <div class="form-page">
             <div class="form-main">
-              <div class="lf-head" id="history-tools"><button type="button" class="lf-main" id="history-import">导入历史货件</button><button type="button" class="lf-plain" id="history-template">下载导入模板</button><input hidden type="file" id="history-file" accept=".xlsx,.xls"></div>
+
               <form id="shipment-form">
                 <input name="recordId" type="hidden" />
                 <section class="form-panel">
@@ -271,7 +271,7 @@
         <section id="tracking" class="view logistics-module">
           <section class="panel">
             <div class="panel-head"><h3>物流时效追踪</h3><span>点击单号可进入编辑</span></div>
-            <div class="flow-bulk"><button type="button" id="group-select">批量设置总 Shipment ID</button> <button type="button" data-flow="bulk-receive" data-key="">批量登记入库</button> <span id="group-count"></span></div><div class="table-wrap"><table id="tracking-table"></table></div>
+            <div class="flow-bulk"><button type="button" id="group-select">批量设置总 Shipment ID</button> <button type="button" data-flow="bulk-receive" data-key="">批量登记入库</button> <button type="button" class="lf-main" id="history-import">导入货件</button><button type="button" class="lf-plain" id="history-template">下载导入模板</button><input hidden type="file" id="history-file" accept=".xlsx,.xls"> <span id="group-count"></span></div><div class="table-wrap"><table id="tracking-table"></table></div>
           </section>
         </section>
 
@@ -423,13 +423,13 @@
 
   <!-- 物流系统JS（不修改）-->
   <script src="./shipment-data.js?v=orders103"></script>
-  <script src="./app.js?v=orders103"></script>
+  <script src="./app.js?v=nav109"></script>
   <!-- 统一适配层 -->
   <script src="./logistics-flow.js?v=orders103"></script>
   <script src="./profit.js?v=roi108"></script>
   <script src="./ad-journal.js?v=orders103"></script>
   <script src="./listing.js?v=orders103"></script>
-  <script src="./erp.js?v=select105"></script>
+  <script src="./erp.js?v=nav109"></script>
   <!-- 单品广告诊断（ad_records）独立渲染 -->
   <script>
   (function() {

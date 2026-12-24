@@ -521,7 +521,7 @@
     init();
   }
 })();
-
-
-
-
+;(()=>{
+ const bar=document.querySelector('.shell>.app-header');
+ if(bar)new ResizeObserver(()=>document.documentElement.style.setProperty('--erp-top',bar.offsetHeight+'px')).observe(bar);
+})();

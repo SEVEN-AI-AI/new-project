@@ -3,7 +3,7 @@
 const host=document.querySelector('#shop-report');
 if(!host){location.replace('./erp.html?view=store-overview');return}
 const root=host.attachShadow({mode:'open'});
-root.innerHTML='<link rel="stylesheet" href="./store.css?v=fx101"><div id="app"></div><div role="tooltip" id="tip" hidden></div>';
+root.innerHTML='<link rel="stylesheet" href="./store.css?v=nav109"><div id="app"></div><div role="tooltip" id="tip" hidden></div>';
 const app=root.querySelector('#app'),tip=root.querySelector('#tip');
 let shop='跨境1店',orderShop='',period=7,start='',orderEnd='';
 const esc=escapeHtml,day=(date,n)=>new Date(Date.parse(date)+86400000*n).toISOString().slice(0,10);
@@ -164,7 +164,20 @@ function draw(){
   const image=r.paired&&products.get(r.sku)?.image;
   return cells([daily?to:start+' 至 '+to,esc(shop),image instanceof Blob?'<img width="36" height="36" alt="SKU" src="'+URL.createObjectURL(image)+'">':'—',esc(r.sku),orders,sum(group,'quantity'),num(sales,2),num(sales/orders,2),...(daily?[]:days.map(at)),...[7,14,30,60].map(avg)],'td');
  }).join('');
- root.querySelector('#table').innerHTML='<div class=scroll><table><thead><tr><th colspan=8 class=g>基础及订单数据</th>'+(!days.length?'':'<th colspan="'+days.length+'" class="g mov">'+days.length+' 天逐日销量（件）</th>')+'<th colspan=4 class="g avg">日均销量（件 / 天）</th></tr>'+cells(cols,'th')+'</thead><tbody id=order-detail-tbody>'+(body||'<tr><td colspan="'+cols.length+'">暂无匹配订单</td></tr>')+'</tbody></table></div><div class=bar><small>共 '+list.length+' 条 · 每页 10 条</small><button class=end data-page="-1" '+(!page?'disabled':'')+'>上一页</button>'+(page+1)+' / '+pages+'<button data-page="1" '+(page===pages-1?'disabled':'')+'>下一页</button></div>';
+ // Count each paid order once per date and SKU across every page.
+ const byDay=new Map();
+ for(const group of list){
+  const seen=new Set();
+  for(const r of group){
+   const key=JSON.stringify([r.date,r.orderId]);
+   if(seen.has(key))continue;
+   seen.add(key);byDay.set(r.date,(byDay.get(r.date)||0)+1);
+  }
+ }
+ const totals=[...byDay.values()].reduce((a,b)=>a+b,0);
+ const labels=[...new Set([...paid].filter(d=>d>=start&&d<=end).concat(days))].sort();
+ const summary='<section class="order-sums"><b>订单数汇总 · '+(labels.some(d=>paid.has(d))?num(totals)+' 单':'未同步')+'</b><small>按日期汇总筛选后的全部 SKU，跨页相加。同一订单含多个 SKU 时分别计数。</small><div>'+labels.map(d=>'<span>'+esc(d)+'<strong>'+(paid.has(d)?num(byDay.get(d)||0)+' 单':'—')+'</strong></span>').join('')+'</div></section>';
+ root.querySelector('#table').innerHTML='<div class=scroll><table><thead><tr><th colspan=8 class=g>基础及订单数据</th>'+(!days.length?'':'<th colspan="'+days.length+'" class="g mov">'+days.length+' 天逐日销量（件）</th>')+'<th colspan=4 class="g avg">日均销量（件 / 天）</th></tr>'+cells(cols,'th')+'</thead><tbody id=order-detail-tbody>'+(body||'<tr><td colspan="'+cols.length+'">暂无匹配订单</td></tr>')+'</tbody></table></div>'+summary+'<div class=bar><small>共 '+list.length+' 条 · 每页 10 条</small><button class=end data-page="-1" '+(!page?'disabled':'')+'>上一页</button>'+(page+1)+' / '+pages+'<button data-page="1" '+(page===pages-1?'disabled':'')+'>下一页</button></div>';
 }
 for(const ev of ['error','load'])root.addEventListener(ev,e=>{if(e.target.tagName==='IMG')URL.revokeObjectURL(e.target.src)},true);
 app.onclick=e=>{
