@@ -794,7 +794,7 @@ const aliases={'物流商单号':0,'归属店铺':1,'店铺编号':1,'货代':2,
 const dlg=document.createElement('dialog'),h=escapeHtml;
 dlg.className='lf-dialog';dlg.id='history-preview';document.body.append(dlg);
 function show(body,apply){
- dlg.innerHTML='<div class="lf-head"><h3>历史货件导入</h3><button class="lf-plain">关闭</button></div>'+body+'<p role="alert" style="white-space:pre-wrap;color:#b42318"></p>'+(apply?'<button class="lf-main">确认导入</button>':'');
+ dlg.innerHTML='<div class="lf-head"><h3>导入货件</h3><button class="lf-plain">关闭</button></div>'+body+'<p role="alert" style="white-space:pre-wrap;color:#b42318"></p>'+(apply?'<button class="lf-main">确认导入</button>':'');
  dlg.querySelector('button').onclick=()=>dlg.close();
  if(apply)dlg.querySelector('.lf-main').onclick=apply;
  if(!dlg.open)dlg.showModal();
@@ -823,7 +823,7 @@ $('#history-template').onclick=async()=>{
    ['编号','长编号及含前导零的编号用文本格式。一个总 Shipment ID 可对应同一货代多票。'],
    ['检查','单号已存在、同票重复 SKU 和平台货件号或数据冲突时整批不写入。请先核对预览。']
   ]);notes['!cols']=[{wch:20},{wch:110}];u.book_append_sheet(b,notes,'填写说明');
-  x.writeFile(b,'历史货件导入模板.xlsx');
+  x.writeFile(b,'货件导入模板.xlsx');
  }catch(e){error(e)}
 };
 function parse(x,sheet,date1904){

@@ -999,6 +999,14 @@
 .page-tools .search-box[hidden]{display:none}
 .page-tools .search-box{width:min(260px,100%);flex-shrink:1}
 .page-head .page-tools{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px}
-#history-tools{display:flex;gap:8px;margin:12px 0;flex-wrap:wrap}
+
 #history-file[hidden]{display:none}
 @media(max-width:760px){.app-header .header-clocks{justify-content:flex-start}.app-header .header-right{margin-left:0}.app-header .header-time{font-size:12px}}
+#tracking .flow-bulk{display:flex;align-items:center;flex-wrap:nowrap;gap:8px;overflow-x:auto}
+#tracking .flow-bulk button{white-space:nowrap;flex:none;font-size:13px;padding:8px 12px}
+#tracking #group-count{font-size:12px;min-width:130px}
+@media(min-width:1101px){
+ .shell>.app-header{position:sticky;top:0;z-index:30}
+ .shell .layout>.sidebar{position:sticky;top:var(--erp-top,80px);align-self:start;height:calc(100dvh - var(--erp-top,80px));min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+ .shell .layout>.sidebar .nav{overflow:visible}
+}
