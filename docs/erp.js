@@ -291,7 +291,7 @@
       document.head.appendChild(cssLink);
 
       // 2. 动态加载广告JS（做 $ 函数隔离）
-      const resp = await fetch('./ad-system.js?v=live104', { cache: 'no-store' });
+      const resp = await fetch('./ad-system.js?v=110', { cache: 'no-store' });
       if (!resp.ok) throw new Error('加载广告JS失败');
       let code = await resp.text();
 
@@ -392,7 +392,7 @@
     refreshBtn.parentNode.replaceChild(newBtn, refreshBtn);
 
     newBtn.addEventListener('click', () => {
-      if (state.currentModule === 'store' && window.erpStore) {
+      if (state.currentView === 'listing') { window.listing.render(); } else if (state.currentModule === 'store' && window.erpStore) {
         window.erpStore.refresh();
       } else if (state.currentModule === 'products') {
         window.dispatchEvent(new Event('erp-refresh-products'));

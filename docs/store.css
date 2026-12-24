@@ -79,8 +79,15 @@ svg{font-size:11px;fill:#65799b}
 @media(max-width:590px){.grid{grid-template-columns:1fr}
 .end{margin-left:0}
 }
-.order-sums{padding:12px 14px;background:#f3f7ff;border:1px solid #dce7fb;border-radius:9px;margin-bottom:12px}
-.order-sums small{margin-left:12px;color:#516785}
-.order-sums div{display:flex;overflow:auto;gap:8px;padding-top:10px}
-.order-sums span{flex:1 0 102px;text-align:center;font-size:12px;color:#546888;background:white;padding:8px;border-radius:6px}
-.order-sums strong{display:block;color:#225ed0;font-size:16px;margin-top:4px}
+
+#table .scroll{max-height:65vh;padding:0}
+#table table{border-collapse:separate;border-spacing:0}
+#table thead th{position:sticky;top:0;z-index:3;background:#eef5ff}
+#table thead tr:first-child th{height:38px;padding-block:0}
+#table thead tr+tr th{top:38px}
+#table .pin{z-index:2}
+#table .order-photo{width:68px;min-width:68px;max-width:68px;padding-inline:8px;text-align:center}
+#table .code{left:68px;text-align:left}
+#table thead th.pin{z-index:5}
+#table tfoot td{position:sticky;bottom:0;background:#eaf3ff!important;font-weight:bold;color:#154892!important;z-index:3}
+#table tfoot td.pin{z-index:4}

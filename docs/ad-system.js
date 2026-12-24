@@ -359,6 +359,7 @@ const App = {
     const defaultRange = view === 'ad-dashboard' ? '7' : (view === 'ad-profit' ? 'today' : null);
     if (!defaultRange) return;
     const day=new URLSearchParams(location.search).get('day');
+    this.defaultProfitMonth=view==='ad-profit'&&!day;
     if(view==='ad-profit'&&/^\d{4}-\d{2}-\d{2}$/.test(day)){
       $('#filter-range').value=this.state.dateRangeMode='custom';
       $('#filter-start').value=$('#filter-end').value=day;
@@ -733,8 +734,8 @@ const Profit = {
     await this.loadRows();
     this.bindChartToggle();
     this.renderKpis();
-    if(this.rows.some(r=>r.net_profit==null)){
-      $('#profit-chart').textContent=$('#profit-top-chart').textContent='部分订单或定价缺失，暂不绘制盈亏。';
+    if(!this.rows.length||this.rows.some(r=>r.net_profit==null)){
+      $('#profit-chart').textContent=$('#profit-top-chart').textContent=!shopDirectory.names().length?'请先在店铺管理启用跨境1店。':!this.rows.length?'当前筛选没有数据，请检查店铺和日期。':'有订单缺少 SKU 配对或单件利润。请在 LISTING 配对表关联产品，再在利润表补齐定价。下方保留已有订单和广告费。';
     }else{this.renderChart();this.renderTopChart();}
     this.renderTable();
   },
@@ -781,6 +782,13 @@ const Profit = {
     if([...stores.options].some(o=>o.value===App.state.currentStore))stores.value=App.state.currentStore;
     else App.state.currentStore='';
     const latest=all.filter(r=>r.orders!=null).map(r=>r.date).sort().at(-1);
+    if(App.defaultProfitMonth&&latest){
+      App.defaultProfitMonth=false;
+      $('#filter-range').value=App.state.dateRangeMode='custom';
+      $('#filter-start').value=App.state.customStart=latest.slice(0,7)+'-01';
+      $('#filter-end').value=App.state.customEnd=latest;
+      App.toggleCustomDates();
+    }
     const custom=$('#filter-range').value==='today'&&latest;
     this.rows=all.filter(r=>(!stores.value||shopDirectory.same(r.store,stores.value))&&
       (select.value==='__all__'||select.value===r.sku)&&
@@ -805,7 +813,7 @@ const Profit = {
   },
 
   renderChart() {
-    if(this.rows.some(r=>r.net_profit==null))return;
+    if(!this.rows.length||this.rows.some(r=>r.net_profit==null))return;
     if (this.chartMode === 'summary') this.renderSummaryChart();
     else this.renderDetailChart();
   },

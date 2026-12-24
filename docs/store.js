@@ -3,7 +3,7 @@
 const host=document.querySelector('#shop-report');
 if(!host){location.replace('./erp.html?view=store-overview');return}
 const root=host.attachShadow({mode:'open'});
-root.innerHTML='<link rel="stylesheet" href="./store.css?v=nav109"><div id="app"></div><div role="tooltip" id="tip" hidden></div>';
+root.innerHTML='<link rel="stylesheet" href="./store.css?v=v110"><div id="app"></div><div role="tooltip" id="tip" hidden></div>';
 const app=root.querySelector('#app'),tip=root.querySelector('#tip');
 let shop='跨境1店',orderShop='',period=7,start='',orderEnd='';
 const esc=escapeHtml,day=(date,n)=>new Date(Date.parse(date)+86400000*n).toISOString().slice(0,10);
@@ -142,7 +142,7 @@ function detail(){
  app.innerHTML='<div class="bar panel">'+menus+(period?'<small>'+start+' 至 '+end+'</small>':'<input id="order-start" aria-label="开始日期" type="date" value="'+start+'"> 至 <input id="order-end" aria-label="结束日期" type="date" value="'+end+'"><button data-apply="yes">查询</button><small role="alert" class="red"></small>')+
  buttons([[0,'逐日销量'],[1,'按日订单明细']],+daily,'daily')+'<input class=end id=find placeholder="搜索 SKU" type=search></div>'+
  '<section class=panel><div class=bar><h3>订单与动销</h3><small class=end>USD　<span class=blue>逐日销量</span>　<span class=green>日均销量</span></small></div><div id=table></div>'+
- '<p class=note>墨西哥城时间 · 12 月 24 日为当日快照，平台限制的订单未计入。已同步 '+[...paid].filter(d=>d>=start&&d<=end).length+'/'+n+' 天。基础列仅汇总已同步订单。'+(n>366?'超过 366 天时仅展示汇总，可切换按日订单明细。':'')+'日均销量按对应完整周期实售件数 ÷ 天数，缺数据标记 —。</p></section>';
+ '<p class=note>墨西哥城时间 · 12 月 24 日为当日快照，平台限制的订单未计入。已同步 '+[...paid].filter(d=>d>=start&&d<=end).length+'/'+n+' 天。逐日销量按 SKU 横向展示件数，按日订单明细按日期和 SKU 拆行。汇总按各 SKU 订单数相加，多 SKU 订单分别计数。'+(n>366?'超过 366 天时仅展示汇总，可切换按日订单明细。':'')+'日均销量按对应完整周期实售件数 ÷ 天数，缺数据标记 —。</p></section>';
  root.querySelector('#find').value=q;draw();
 }
 function draw(){
@@ -155,15 +155,15 @@ function draw(){
  }
  const list=[...groups.values()].sort((a,b)=>(daily?b[0].date.localeCompare(a[0].date):0)||sum(b,'quantity')-sum(a,'quantity'));
  const pages=Math.max(1,Math.ceil(list.length/10));page=Math.min(page,pages-1);
- const cols=[daily?'日期':'日期范围','店铺','图片','SKU','订单数','销售件数','GMV ($)','客单价 ($)',...(daily?[]:days.map(d=>start.slice(0,4)===end.slice(0,4)?d.slice(5):d)),...([7,14,30,60].map(n=>n+'天日销'))];
- const cells=(a,tag)=>'<tr>'+a.map((v,i)=>'<'+tag+' class="'+(i===3?'pin':i>=cols.length-4?'avg':i>=8?'mov':'')+'">'+v+'</'+tag+'>').join('')+'</tr>';
+ const cols=['图片','SKU',...(daily?['日期']:[]),'店铺','订单数','销售件数','GMV ($)','客单价 ($)',...(daily?[]:days.map(d=>start.slice(0,4)===end.slice(0,4)?d.slice(5):d)),...([7,14,30,60].map(n=>n+'天日销'))];
+ const cells=(a,tag)=>'<tr>'+a.map((v,i)=>'<'+tag+' class="'+(i===0?'pin order-photo':i===1?'pin code':i>=cols.length-4?'avg':i>=7?'mov':'')+'">'+v+'</'+tag+'>').join('')+'</tr>';
  const body=list.slice(page*10,page*10+10).map(group=>{
   const r=group[0],to=daily?r.date:end,sales=sum(group,'sales'),orders=count(group);
   const history=rows.filter(row=>row.sku===r.sku&&row.paired===r.paired);
   const at=d=>paid.has(d)?sum(history.filter(l=>l.date===d),'quantity'):'—';
   const avg=n=>dates(to,n).every(d=>paid.has(d))?num(sum(history.filter(l=>l.date<=to&&l.date>day(to,-n)),'quantity')/n,2):'—';
   const image=r.paired&&products.get(r.sku)?.image;
-  return cells([daily?to:start+' 至 '+to,esc(shop),image instanceof Blob?'<img width="36" height="36" alt="SKU" src="'+URL.createObjectURL(image)+'">':'—',esc(r.sku),orders,sum(group,'quantity'),num(sales,2),num(sales/orders,2),...(daily?[]:days.map(at)),...[7,14,30,60].map(avg)],'td');
+  return cells([image instanceof Blob?'<img width="36" height="36" alt="SKU" src="'+URL.createObjectURL(image)+'">':'—',esc(r.sku),...(daily?[to]:[]),esc(shop),orders,sum(group,'quantity'),num(sales,2),num(sales/orders,2),...(daily?[]:days.map(at)),...[7,14,30,60].map(avg)],'td');
  }).join('');
  // Count each paid order once per date and SKU across every page.
  const byDay=new Map();
@@ -176,9 +176,8 @@ function draw(){
   }
  }
  const totals=[...byDay.values()].reduce((a,b)=>a+b,0);
- const labels=[...new Set([...paid].filter(d=>d>=start&&d<=end).concat(days))].sort();
- const summary='<section class="order-sums"><b>订单数汇总 · '+(labels.some(d=>paid.has(d))?num(totals)+' 单':'未同步')+'</b><small>按日期汇总筛选后的全部 SKU，跨页相加。同一订单含多个 SKU 时分别计数。</small><div>'+labels.map(d=>'<span>'+esc(d)+'<strong>'+(paid.has(d)?num(byDay.get(d)||0)+' 单':'—')+'</strong></span>').join('')+'</div></section>';
- root.querySelector('#table').innerHTML='<div class=scroll><table><thead><tr><th colspan=8 class=g>基础及订单数据</th>'+(!days.length?'':'<th colspan="'+days.length+'" class="g mov">'+days.length+' 天逐日销量（件）</th>')+'<th colspan=4 class="g avg">日均销量（件 / 天）</th></tr>'+cells(cols,'th')+'</thead><tbody id=order-detail-tbody>'+(body||'<tr><td colspan="'+cols.length+'">暂无匹配订单</td></tr>')+'</tbody></table></div>'+summary+'<div class=bar><small>共 '+list.length+' 条 · 每页 10 条</small><button class=end data-page="-1" '+(!page?'disabled':'')+'>上一页</button>'+(page+1)+' / '+pages+'<button data-page="1" '+(page===pages-1?'disabled':'')+'>下一页</button></div>';
+ const summary='<tfoot>'+cells(['','订单汇总',...(daily?['全部日期']:[]),'跨页合计',num(totals)+' 单','','','',...days.map(d=>paid.has(d)?num(byDay.get(d)||0)+' 单':'—'),'','','',''],'td')+'</tfoot>';
+ root.querySelector('#table').innerHTML='<div class=scroll><table><thead><tr><th colspan="'+(daily?8:7)+'" class=g>基础及订单数据</th>'+(!days.length?'':'<th colspan="'+days.length+'" class="g mov">'+days.length+' 天逐日销量（件）</th>')+'<th colspan=4 class="g avg">日均销量（件 / 天）</th></tr>'+cells(cols,'th')+'</thead><tbody id=order-detail-tbody>'+(body||'<tr><td colspan="'+cols.length+'">暂无匹配订单</td></tr>')+'</tbody>'+summary+'</table></div><div class=bar><small>共 '+list.length+' 条 · 每页 10 条</small><button class=end data-page="-1" '+(!page?'disabled':'')+'>上一页</button>'+(page+1)+' / '+pages+'<button data-page="1" '+(page===pages-1?'disabled':'')+'>下一页</button></div>';
 }
 for(const ev of ['error','load'])root.addEventListener(ev,e=>{if(e.target.tagName==='IMG')URL.revokeObjectURL(e.target.src)},true);
 app.onclick=e=>{
