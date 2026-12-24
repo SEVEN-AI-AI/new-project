@@ -295,7 +295,7 @@ window.showProfit=()=>{
   return nums;
  }
  const fmt=(i,v)=>!Number.isFinite(v)?'—':percent.has(i)?(v*100).toFixed(2)+'%':i===33?v.toFixed(6):[29,30,31,32,34].includes(i)?String(v):v.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
- const tone=(i,v)=>[14,15,16,20,21,22,26,38].includes(i)&&v!=null?v<0?'pk-loss':'pk-win':'';
+ const tone=(i,v)=>[14,15,16,20,21,22,23,26,38].includes(i)&&v!=null?v<0?'pk-loss':'pk-win':'';
  const pic=r=>r.photo?'<img alt="产品图" src="'+h(r.photo)+'">':'＋ 图片';
  const btn=(k,title,primary=false)=>'<button type="button" data-pick="'+k+'" class="lf-'+(primary?'main':'plain')+'">'+title+'</button>';
  let editing,photo='',revision=0,loading=false,manual=false;
@@ -350,7 +350,7 @@ window.showProfit=()=>{
   const token=++revision;editing=row?.id;photo=row?.photo||'';loading=false;manual=!!row;
   const fx=erpFx.at(),data=row?.v||{cny:fx?.cny,usd:fx?.usd};
   const inputs=keys=>'<div class="pk-grid">'+keys.split(' ').map(k=>field(fields.find(a=>a[0]===k),data)).join('')+'</div>';
-  const more=(title,keys,extra='')=>'<details><summary>'+title+'</summary>'+inputs(keys)+extra+'</details>';
+  const more=(title,keys,extra='')=>'<details open><summary>'+title+'</summary>'+inputs(keys)+extra+'</details>';
   calcPage.innerHTML='<form class="pk-layout"><section class="pk-box pk-inputs"><h3>商品参数</h3><div class="pk-upload"><label id="pk-img">'+pic({photo})+'<input hidden type="file" accept="image/png,image/jpeg,image/webp"></label>'+inputs('name')+btn('erase','移除图片')+'</div>'+
   inputs('price buy first last ads qty')+
   more('平台费用与税率','commission tax shop refund storage other vat')+
@@ -366,8 +366,8 @@ window.showProfit=()=>{
    const v=values(),ns=compute(v);
    el('first').placeholder=ns[36]==null?'按箱规自动算':'自动 '+fmt(36,ns[36]);
    const lines=[['预计售价',ns[3]],['采购成本',ns[4]],['头程费用',ns[5]],['尾程运费',ns[10]],['平台佣金',ns[7]],['税费与店铺税点',v.price?ns[8]+ns[9]:null],['退款、仓储与其他',v.price?ns[6]+ns[12]+ns[11]:null],['广告费（含税）',ns[13]*(1+v.vat/100)],['广告后利润',ns[14]]];
-   const kpi=(i,title)=>'<article><small>'+title+'</small><b class="'+tone(i,ns[i])+'">'+fmt(i,ns[i])+'</b></article>';
-   f.querySelector('#pk-results').innerHTML='<section class="pk-kpi">'+kpi(16,'广告后单件利润 · RMB')+kpi(15,'广告后利润率')+kpi(38,'整批利润 · RMB')+kpi(37,'备货成本 · RMB')+'</section>'+
+   const kpi=(i,title)=>'<article title="'+h(tips[i]||title)+'"><small>'+title+'</small><b class="'+tone(i,ns[i])+'">'+fmt(i,ns[i])+'</b></article>';
+   f.querySelector('#pk-results').innerHTML='<section class="pk-kpi">'+kpi(16,'广告后单件利润 · RMB')+kpi(15,'广告后利润率')+kpi(38,'整批利润 · RMB')+kpi(37,'备货成本 · RMB')+kpi(23,'资金回报率（广告前）')+'</section>'+
    '<table class="pk-break"><thead><tr><th>成本与收益</th><th>单件 · MXN</th><th>整批 · MXN</th></tr></thead><tbody>'+lines.map(([label,val],i)=>'<tr class="'+(i===8?tone(14,val):'')+'"><td>'+label+'</td><td>'+fmt(3,val)+'</td><td>'+fmt(3,val!=null&&v.qty?val*v.qty:null)+'</td></tr>').join('')+'</tbody></table>'+
    '<section class="pk-ratios">'+[17,24,25].map(i=>'<span title="'+tips[i]+'">'+headers[i]+' <b>'+fmt(i,ns[i])+'</b></span>').join('')+'</section>';
    const wrap=calcPage.querySelector('#pk-details'),x=wrap.firstChild?.scrollLeft||0;
