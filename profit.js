@@ -349,14 +349,27 @@ window.showProfit=()=>{
  function form(row){
   const token=++revision;editing=row?.id;photo=row?.photo||'';loading=false;manual=!!row;
   const fx=erpFx.at(),data=row?.v||{cny:fx?.cny,usd:fx?.usd};
-  calcPage.innerHTML='<form class="pk-layout"><div>'+groups.map(([title,items],i)=>'<section class="pk-box"><h3>'+title+'</h3>'+(i===0?'<div class="pk-upload"><label id="pk-img">'+pic({photo})+'<input hidden type="file" accept="image/png,image/jpeg,image/webp"></label><span>点击上传或替换产品图片</span>'+btn('erase','移除图片')+'</div>':'')+'<div class="pk-grid">'+items.map(f=>field(f,data)).join('')+'</div>'+(i===2?'<p>本批头程总费按箱规体积 × 海运报价 ÷ 单箱数量计算。头程单件留空时自动采用此值，手填优先。</p>':i===3?'<p id="pk-rate"></p>'+btn('rates','使用最新汇率'):'')+'</section>').join('')+'</div><aside class="pk-box pk-summary"><h3>利润测算</h3><div id="pk-results"></div><p id="pk-msg" role="status"></p><div class="pk-buttons">'+btn('clear','不保存并清空')+'<button class="lf-main" type="submit">'+(row?'保存修改':'保存到选品池')+'</button></div></aside></form><section class="pk-box"><h3>选品明细</h3><div id="pk-details"></div></section>';
+  const inputs=keys=>'<div class="pk-grid">'+keys.split(' ').map(k=>field(fields.find(a=>a[0]===k),data)).join('')+'</div>';
+  const more=(title,keys,extra='')=>'<details><summary>'+title+'</summary>'+inputs(keys)+extra+'</details>';
+  calcPage.innerHTML='<form class="pk-layout"><section class="pk-box pk-inputs"><h3>商品参数</h3><div class="pk-upload"><label id="pk-img">'+pic({photo})+'<input hidden type="file" accept="image/png,image/jpeg,image/webp"></label>'+inputs('name')+btn('erase','移除图片')+'</div>'+
+  inputs('price buy first last ads qty')+
+  more('平台费用与税率','commission tax shop refund storage other vat')+
+  more('包装与海运测算','l w z kg pack rate','<p>箱规体积 × 海运报价 ÷ 单箱数量。手填头程单件优先。</p>')+
+  more('竞品与目标利润率','peer goal')+
+  more('测算汇率','cny usd','<p id="pk-rate"></p>'+btn('rates','使用最新汇率'))+
+  '</section><aside class="pk-box pk-summary"><h3>测算结果</h3><div id="pk-results"></div><p id="pk-msg" role="status"></p><div class="pk-buttons">'+btn('clear','不保存并清空')+'<button class="lf-main" type="submit">'+(row?'保存修改':'保存到选品池')+'</button></div></aside></form><details class="pk-box"><summary>查看全部 39 项明细</summary><div id="pk-details"></div></details>';
   const f=calcPage.querySelector('form'),el=k=>f.elements.namedItem(k),msg=f.querySelector('#pk-msg'),rate=f.querySelector('#pk-rate');
   rate.textContent=row?'已保存的测算汇率':fx?'欧洲央行 · '+fx.date:'等待获取汇率，也可手填';
+  f.addEventListener('invalid',e=>{const d=e.target.closest('details');if(d)d.open=true},true);
   function values(){return Object.fromEntries(fields.map(([k,,u])=>[k,k==='name'?el(k).value.trim():el(k).value===''?(u==='%'?0:null):Number(el(k).value)]))}
   function draw(){
    const v=values(),ns=compute(v);
    el('first').placeholder=ns[36]==null?'按箱规自动算':'自动 '+fmt(36,ns[36]);
-   f.querySelector('#pk-results').innerHTML=[14,15,16,20,21,22,23,17,24,25,26,28,33,36,37,38].map(i=>'<div title="'+h(tips[i]||headers[i])+'"><span>'+headers[i]+'</span><strong class="'+tone(i,ns[i])+'">'+fmt(i,ns[i])+'</strong></div>').join('');
+   const lines=[['预计售价',ns[3]],['采购成本',ns[4]],['头程费用',ns[5]],['尾程运费',ns[10]],['平台佣金',ns[7]],['税费与店铺税点',v.price?ns[8]+ns[9]:null],['退款、仓储与其他',v.price?ns[6]+ns[12]+ns[11]:null],['广告费（含税）',ns[13]*(1+v.vat/100)],['广告后利润',ns[14]]];
+   const kpi=(i,title)=>'<article><small>'+title+'</small><b class="'+tone(i,ns[i])+'">'+fmt(i,ns[i])+'</b></article>';
+   f.querySelector('#pk-results').innerHTML='<section class="pk-kpi">'+kpi(16,'广告后单件利润 · RMB')+kpi(15,'广告后利润率')+kpi(38,'整批利润 · RMB')+kpi(37,'备货成本 · RMB')+'</section>'+
+   '<table class="pk-break"><thead><tr><th>成本与收益</th><th>单件 · MXN</th><th>整批 · MXN</th></tr></thead><tbody>'+lines.map(([label,val],i)=>'<tr class="'+(i===8?tone(14,val):'')+'"><td>'+label+'</td><td>'+fmt(3,val)+'</td><td>'+fmt(3,val!=null&&v.qty?val*v.qty:null)+'</td></tr>').join('')+'</tbody></table>'+
+   '<section class="pk-ratios">'+[17,24,25].map(i=>'<span title="'+tips[i]+'">'+headers[i]+' <b>'+fmt(i,ns[i])+'</b></span>').join('')+'</section>';
    const wrap=calcPage.querySelector('#pk-details'),x=wrap.firstChild?.scrollLeft||0;
    wrap.innerHTML=table([{v,photo}],false);wrap.firstChild.scrollLeft=x;
    msg.textContent=ns[14]==null?'请补全售价、采购、头程或箱规及汇率。':'未保存的内容在离开页面后清空。';
