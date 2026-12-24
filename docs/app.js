@@ -786,15 +786,6 @@ initFilters();
 resetEditMode();
 renderAll();
 
-
-
-
-
-
-
-
-
-
 // Historical shipment workbook import
 ;(()=>{
 'use strict';

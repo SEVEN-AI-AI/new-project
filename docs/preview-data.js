@@ -1,4 +1,4 @@
-// Static acceptance site only. The store and ads screens share one browser-local dataset.
+// ERP V1.0
 window.previewData = (() => {
   'use strict';
 
@@ -16,13 +16,6 @@ window.previewData = (() => {
     const span = document.createElement('span');
     span.textContent = value ?? '';
     return span.innerHTML;
-  }
-
-  function demoOrders(ads) {
-    return ads.map(({ date, store, sku, product_name, organic_sales, ad_sales }) => ({
-      date, store, sku, product_name, orders: organic_sales + ad_sales,
-      gmv: (organic_sales + ad_sales) * 19, demo: true,
-    }));
   }
 
   function seed() {
@@ -61,22 +54,13 @@ window.previewData = (() => {
     }
     return count+ids.size;
   }
-  async function orderHistory(){
-    if(location.origin!=='http://127.0.0.1:4877')return null;
+  async function orderBatch(){
+    if(location.origin!=='http://127.0.0.1:4877')return [];
     const response=await fetch('/orders.json',{cache:'no-store'});
     if(!response.ok)throw Error('订单数据加载失败');
     const batch=await response.json();
-    if(batch==null)return null;
-    const seen=new Set();
-    for(const b of [batch].flat()){
-      if(!b?.store||!/^\d{4}-\d\d-\d\d$/.test(b.date)||!Array.isArray(b.paid)||!b.paid.every(r=>r.store===b.store&&r.date===b.date)||seen.has(b.store+'|'+b.date))throw Error('订单批次不匹配');
-      seen.add(b.store+'|'+b.date);
-    }
+    if(!batch.every(b=>b.store==='跨境1店'&&b.paid.every(r=>r.store===b.store&&r.date===b.date)))throw Error('订单批次不匹配');
     return batch;
-  }
-  async function orderBatch(){
-    const batch=await orderHistory();
-    return [batch].flat().filter(b=>b?.store==='跨境1店').sort((a,b)=>b.date.localeCompare(a.date))[0]||null;
   }
   function totals(orders, ads) {
     orders=orders.filter(row=>!row.status||row.status==='paid');
@@ -169,10 +153,11 @@ window.previewData = (() => {
         product_sku:r.sku,quantity:null,orders:null,gmv:null,ad_spend:0});
       return rows.get(key(r));
     }
-    if(batch&&shopDirectory.active(batch.store)){
-      coverage.add(scope(batch));
+    for(const group of batch||[]){
+      if(!shopDirectory.active(group.store))continue;
+      coverage.add(scope(group));
       const separate=new Map();
-      for(const r of batch.paid){
+      for(const r of group.paid){
         const sku=map(r);
         const paired=!!sku;
         if(!separate.has(paired))separate.set(paired,[]);
@@ -209,11 +194,11 @@ window.previewData = (() => {
     const date = query.get('date') || today;
     const byStore = row => shopDirectory.active(row.store) && (!store || shopDirectory.same(row.store,store));
     const batch=path.startsWith('/dashboard/')||path==='/profit'?await orderBatch():null;
-    if(batch){
-      data.orders=data.orders.filter(r=>r.store===batch.store&&r.date!==batch.date).concat(aggregateOrders(batch.paid));
+    for(const group of batch||[]){
+      data.orders=data.orders.filter(r=>r.store===group.store&&r.date!==group.date).concat(aggregateOrders(group.paid));
     }
     const orders = data.orders.filter(byStore);
-    const merged=new Map(data.ads.map(a=>[orderKey(a),a]));
+    const merged=new Map(data.ads.filter(a=>a.store!=='跨境1店'||a.date<'2026-12-01'||a.date>'2026-12-24').map(a=>[orderKey(a),a]));
     if(window.listing && (path.startsWith('/ad')||path==='/profit')){
       const diagnostics=path.startsWith('/ad-records')||path==='/profit';
       const rows=await listing.daily({includePending:diagnostics});
@@ -244,7 +229,7 @@ window.previewData = (() => {
       case '/ad-records/skus': return unique(ads.map(row => row.sku));
       case '/ad-records/stores': return unique(ads.map(row => row.store));
       case '/profit': return dailyProfit(batch,ads);
-      default: throw new Error('测试站不支持该查询');
+      default: throw new Error('暂不支持该查询');
     }
   }
 
@@ -418,17 +403,7 @@ window.previewData = (() => {
     let result = {};
     if (isOrder) result = importOrders(data, rows, file);
     else if (path === '/sync/excel-file') result = importAds(data, rows, file);
-    else if (path === '/dashboard/demo') {
-      const real = data.orders.filter(row => !row.demo);
-      const existing = new Set(real.map(orderKey));
-      const demo = demoOrders(data.ads).filter(row => !existing.has(orderKey(row)));
-      data.orders = real.concat(demo);
-      result.count = demo.length;
-    } else if (path === '/dashboard/orders?source=demo') {
-      const before = data.orders.length;
-      data.orders = data.orders.filter(row => !row.demo);
-      result.deleted = before - data.orders.length;
-    } else if (path === '/profit') {
+    else if (path === '/profit') {
       for (const row of data.ads) {
         if (row.sku === body.sku && row.date === body.date && (!body.store || row.store === body.store)) {
           row.unit_profit = body.unit_profit;
@@ -467,5 +442,5 @@ window.previewData = (() => {
     }
   }
 
-  return { orderHistory, orderBatch, orderCount, request, get, post: change, put: change, remove: change, exportAds, escape, today };
+  return { orderBatch, orderCount, request, get, post: change, put: change, remove: change, exportAds, escape, today };
 })();

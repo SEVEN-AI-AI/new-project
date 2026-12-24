@@ -85,21 +85,21 @@ function render(){
  urls.forEach(u=>URL.revokeObjectURL(u));urls=[];
  const fx=erpFx.at();
  if(!shop||!shopDirectory.active(shop)){
-   root.innerHTML='<div class="lf-head"><select id="pr-shop" disabled><option>暂无启用店铺</option></select>'+btn("前往店铺管理","shop")+'</div><p>请先在店铺管理中新增并启用店铺，再从产品表选择 SKU。</p>';
+   root.innerHTML='<div class="lf-head"><select id="pr-shop" disabled><option>暂无启用店铺</option></select></div><p>请先在店铺管理中新增并启用店铺，再从产品表选择 SKU。</p>';
    return;
  }
  const all=data.rows.filter(r=>shopDirectory.same(r.shop,shop)&&shopDirectory.active(shop)),active=all.filter(r=>!r.paused),s=config()||rates;
  const list=all.filter(r=>(mode==="all"||!!r.paused===(mode==="paused"))&&[r.sku].some(x=>keyOf(x).includes(keyOf(query))));
- const cols=["图片 / SKU","含税售价 (MXN)","含税售价 (USD)","毛利润 (USD)","毛利润 MXN","利润率","毛利润 RMB","平衡 ACOS","回报率","总数量","采购 MXN","头程 MXN","退款","佣金","RFC 税","店铺税","尾程","固定成本","仓储","广告","折扣","不含广告","中转墨","墨转美","操作"];
- root.innerHTML=`<div class="lf-head"><select aria-label="利润店铺" id="pr-shop">${opts([...new Set([shop,...stores()])],shop)}</select>${btn("店铺管理","shop")}${btn("店铺税率与汇率","settings")}<span class="pr-space"></span>${btn("导入定价表","import")}${btn("＋ 新增 SKU","new","","main")}</div>
+ const cols=["图片 / SKU","含税-售价<br>（USD）","含税-售价<br>（MXN）","采购","头程","退款占比","佣金","RFC-税率","店铺税点","尾程费用","固定成本","仓储费","广告费","折扣","毛利润<br>（MXN）","利润率","毛利润<br>（RMB）","头程运费","盈亏平衡ACOS","不含广告(MXN)","中VS墨","墨VS美","回报率","操作"];
+ root.innerHTML=`<div class="lf-head"><select aria-label="利润店铺" id="pr-shop">${opts(stores(),shop)}</select>${btn("店铺税率与汇率","settings")}<span class="pr-space"></span>${btn("导入定价表","import")}${btn("＋ 新增 SKU","new","","main")}</div>
  <div class="pr-rate">RFC 税率 <b>${s.rfc}%</b>　店铺税点 <b>${s.tax}%</b>　1 RMB = ${fmt(fx?.cny??s.cny,6)} MXN　1 MXN = ${fmt(fx?.usd??s.usd,8)} USD　·　${fx?"欧洲央行参考汇率 "+fx.date:"未取得官方汇率，使用配置值"}</div>
  <div class="lf-stats"><div>启用 SKU<strong>${new Set(active.map(r=>r.sku)).size}</strong></div><div>启用方案<strong>${active.length}</strong></div><div>亏损方案<strong class="lf-red">${active.filter(r=>calc(r).gain<0).length}</strong></div><div>已暂停方案<strong>${all.length-active.length}</strong></div></div>
  <div class="lf-head">${[["active","启用中"],["paused","已暂停"],["all","全部"]].map(([k,t])=>btn(t,"mode",k,mode===k?"main":"plain")).join("")}<input id="pr-query" value="${h(query)}" placeholder="搜索 SKU"><span>共 ${list.length} 条 · 单件测算，金额默认 MXN</span></div>
- <div class="lf-scroll"><table><thead><tr>${cols.map(t=>"<th>"+t+"</th>").join("")}</tr></thead><tbody>${list.map(r=>{
+ <div class="lf-scroll"><table><thead><tr>${cols.map((t,i)=>{const tip=({3:"采购成本（MXN）",4:"头程运费折合 MXN",17:"单件头程运费（RMB），已计入头程",20:"1 RMB 折合 MXN",21:"1 MXN 折合 USD"})[i];return (tip?'<th title="'+tip+'">':"<th>")+t+"</th>"}).join("")}</tr></thead><tbody>${list.map(r=>{
  const c=calc(r),f=k=>fmt(c.fee(k))+"<small>"+fmt(r[k])+"%</small>";
- const values=[`<span class="lf-photo" data-pic="${h(r.sku)}" data-img="${h(r.img)}">◇</span>${btn(r.sku,"edit",r.id,"link")}`,fmt(r.price),fmt(c.dollar),fmt(c.usdGain),fmt(c.gain,3),percent(c.margin),fmt(c.profit),percent(c.acos),percent(c.roi),c.units,fmt(r.buy*c.cny),fmt(r.first*c.cny),f("refund"),f("commission"),f("rfc"),f("tax"),fmt(r.last),fmt(r.fixed),f("storage"),f("ads"),f("discount"),fmt(c.before),fmt(c.cny,6),fmt(c.usd,8),btn("编辑","edit",r.id,"link")+btn(r.paused?"恢复":"暂停","toggle",r.id,r.paused?"ok":"danger")];
- return "<tr>"+values.map((v,i)=>`<td class="${i>=3&&i<=6?flag(c.gain):""}">${v}</td>`).join("")+"</tr>"
- }).join("")||`<tr><td colspan="25" class="pr-empty">${all.length?"当前筛选没有结果":"当前店铺还没有定价方案，可导入定价表或新增 SKU。"}</td></tr>`}</tbody></table></div>`;
+ const values=[`<span class="lf-photo" data-pic="${h(r.sku)}" data-img="${h(r.img)}">◇</span>${btn(r.sku,"edit",r.id,"link")}`,fmt(c.dollar),fmt(r.price),fmt(r.buy*c.cny),fmt(r.first*c.cny),f("refund"),f("commission"),f("rfc"),f("tax"),fmt(r.last),fmt(r.fixed),f("storage"),f("ads"),f("discount"),fmt(c.gain,3),percent(c.margin),fmt(c.profit),fmt(r.first),percent(c.acos),fmt(c.before),fmt(c.cny,6),fmt(c.usd,8),percent(c.roi),btn("编辑","edit",r.id,"link")+btn(r.paused?"恢复":"暂停","toggle",r.id,r.paused?"ok":"danger")];
+ return "<tr>"+values.map((v,i)=>`<td class="${i>=14&&i<=16?flag(c.gain):""}">${v}</td>`).join("")+"</tr>"
+ }).join("")||`<tr><td colspan="${cols.length}" class="pr-empty">${all.length?"当前筛选没有结果":"当前店铺还没有定价方案，可导入定价表或新增 SKU。"}</td></tr>`}</tbody></table></div>`;
  root.querySelectorAll("[data-pic]").forEach(async el=>{const image=(el.dataset.img?(await shipmentImageStore(el.dataset.img).catch(()=>null))?.photo:null)||catalog.find(x=>x.sku===el.dataset.pic)?.image;if(el.isConnected&&image instanceof Blob){const img=new Image();img.src=URL.createObjectURL(image);urls.push(img.src);el.replaceChildren(img)}});
 }
 function popup(title,html,action,submit){
@@ -256,7 +256,7 @@ function handle(e){
  const group=data.rows.filter(x=>shopDirectory.same(x.shop,shop)&&x.sku===r.sku&&!!x.paused===!!r.paused);
  popup((r.paused?"恢复":"暂停")+" · "+r.sku,`<div>${h(shop)} · 保留历史定价与其他店铺数据</div>`+(group.length>1?'<label>操作范围<select name="scope"><option value="all">该 SKU 全部方案</option><option value="one">仅当前方案</option></select></label>':""),"确认",f=>{const state=!r.paused;for(const x of f.elements.scope?.value==="all"?group:[r])x.paused=state});
  }
- if(pr==="shop")window.navigateERP("shop-admin");
+
  if(pr==="settings")popup(shop+" · 店铺参数",'<div class="lf-fields">'+Object.keys(rates).map(k=>field(k,(config()||rates)[k])).join("")+'</div><label><input type="checkbox" name="apply">同步更新本店所有方案（含暂停）</label>',"保存",f=>{const v=values(f);delete v.apply;Object.assign(ensure(),v,{source:"手动设置"});if(f.elements.apply.checked)data.rows.filter(x=>shopDirectory.same(x.shop,shop)).forEach(x=>Object.assign(x,v))});
  if(pr==="import")importDialog();
 }

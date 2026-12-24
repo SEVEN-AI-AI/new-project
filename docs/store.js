@@ -61,11 +61,12 @@ async function open(id){
  const ticket=++version;
  view=id;tip.hidden=true;page=0;app.innerHTML='<p>正在核对订单与广告数据…</p>';
  const orders=id==='store-orders';
+ if(orders&&new URLSearchParams(location.search).get('month')==='2026-12'&&!orderShop){period=0;start='2026-12-01';orderEnd='2026-12-24'}
  shop=orders?(shopDirectory.active(orderShop)?orderShop:shopDirectory.active('跨境1店')?shopDirectory.name('跨境1店'):shopDirectory.names()[0]):'跨境1店';
  if(orders&&!shop){app.textContent='请先在店铺管理新增并启用店铺';return}
  if(!shopDirectory.active(shop)){app.textContent='请先在店铺管理新增并启用跨境1店';return}
  try{
- const [batch,resolve,catalog,raw,earnings]=await Promise.all([orders?previewData.orderHistory():previewData.orderBatch(),listing.orderResolver(),listing.catalog(),orders?[]:listing.daily({includePending:true}),orders?[]:previewData.get('/profit')]);
+ const [batch,resolve,catalog,raw,earnings]=await Promise.all([previewData.orderBatch(),listing.orderResolver(),listing.catalog(),orders?[]:listing.daily({includePending:true}),orders?[]:previewData.get('/profit')]);
  if(ticket!==version)return;
  products=new Map(catalog.map(p=>[p.sku,p]));
  ads=raw.filter(r=>r.store===shop);profit=earnings.filter(r=>r.store===shop);
@@ -141,7 +142,7 @@ function detail(){
  app.innerHTML='<div class="bar panel">'+menus+(period?'<small>'+start+' 至 '+end+'</small>':'<input id="order-start" aria-label="开始日期" type="date" value="'+start+'"> 至 <input id="order-end" aria-label="结束日期" type="date" value="'+end+'"><button data-apply="yes">查询</button><small role="alert" class="red"></small>')+
  buttons([[0,'逐日销量'],[1,'按日订单明细']],+daily,'daily')+'<input class=end id=find placeholder="搜索 SKU" type=search></div>'+
  '<section class=panel><div class=bar><h3>订单与动销</h3><small class=end>USD　<span class=blue>逐日销量</span>　<span class=green>日均销量</span></small></div><div id=table></div>'+
- '<p class=note>墨西哥城时间 · 已同步 '+[...paid].filter(d=>d>=start&&d<=end).length+'/'+n+' 天。基础列仅汇总已同步订单。'+(n>366?'超过 366 天时仅展示汇总，可切换按日订单明细。':'')+'日均销量按对应完整周期实售件数 ÷ 天数，缺数据标记 —。</p></section>';
+ '<p class=note>墨西哥城时间 · 12 月 24 日为当日快照，平台限制的订单未计入。已同步 '+[...paid].filter(d=>d>=start&&d<=end).length+'/'+n+' 天。基础列仅汇总已同步订单。'+(n>366?'超过 366 天时仅展示汇总，可切换按日订单明细。':'')+'日均销量按对应完整周期实售件数 ÷ 天数，缺数据标记 —。</p></section>';
  root.querySelector('#find').value=q;draw();
 }
 function draw(){

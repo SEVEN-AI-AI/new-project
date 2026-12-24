@@ -192,7 +192,7 @@
       filter("master","总 Shipment ID",all.map(r=>r.masterId),masterId),
       bill?filter("paid","全部付款状态",["待付款","已付款","待补费用"],paid):filter("wh","全部海外仓",db.lines.map(l=>l.warehouse),wh),
       id==="ml-orders"?`<input type="date" aria-label="下单日期" data-filter="orderDay" value="${orderDay}">`:"",
-      btn("清空筛选","clear"),bill?btn("核对历史表","history","","plain"):"",bill&&reconciliation?btn("核对结果","results"):"",storageKey.startsWith("new-project.preview.")&&!all.some(t=>t.id==="sample-8-1")?btn("体验 8 票示例","sample","","plain"):"",cal?btn("增加 SKU","add","","main")+btn("增加日期","date","","plain")+btn("恢复行","resume","","plain"):""
+      btn("清空筛选","clear"),bill?btn("核对历史表","history","","plain"):"",bill&&reconciliation?btn("核对结果","results"):"",cal?btn("增加 SKU","add","","main")+btn("增加日期","date","","plain")+btn("恢复行","resume","","plain"):""
     ];
     page.innerHTML='<div class="lf-head">'+controls.join("")+'</div>'+(bill?freight():cal?calendar(rows):id==="warehouse"?inventory(rows):orders(rows));
     images(page);
@@ -415,26 +415,6 @@
       case "parse":parse();break;
       case "results":showHistory();break;
       case "import":importOne(reconciliation.bills[id]);break;
-      case "sample":
-        if(!storageKey.startsWith("new-project.preview.")||all.some(t=>t.id==="sample-8-1"))return;
-        open("载入商达 · 8 票示例","添加到本浏览器的测试数据，含两家示例店铺、分批入库及送仓记录。可按总 Shipment ID「DEMO-SD-08」筛选。","载入示例",()=>{
-          const batch=[];
-          for(let i=1;i<=8;i++){
-            const id="sample-8-"+i,code="TEST-"+(i%2?"A":"B"),shop=i<=6?"示例本土3店":"示例跨境2店";
-            const row={id,masterId:"DEMO-SD-08",provider:"商达（示例）",store:shop,platform:"美客多",trackingNo:"DEMO-SD-00"+i,customerOrderNo:"DEMO-2026112700"+i,orderDate:"2026-11-27",warehouseDate:"2026-11-28",departureDate:"2026-11-30",overseasArrivalDate:i<=6?"2026-12-08":"",shipmentStatus:"在途",pieces:2,quantity:60,volume:0.15,quotedCbmRate:3200,fee:480,platformShipmentNo:"MX-TEST-00"+i,declarationItems:[{sku:code,name:"示例产品",quantity:60,unitsPerCarton:30,cartons:2,orderNo:"DEMO-2026112700"+i}]};
-            batch.push(row);
-            if(i<=3)db.payments[id]={date:"2026-12-10",amount:480};
-            if(i===8)continue;
-            const x=newLine({ticket:id,sku:code,qty:60,store:shop,warehouse:"墨西哥海外仓",batch:"第1批",date:row.orderDate,ship:row.platformShipmentNo,pack:30,boxes:2,receipts:i<=6?[{when:"2026-12-08T09:00",qty:i<=4?60:30}]:[]});
-            db.lines.push(x);
-            if(i>6)continue;
-            const when="2026-12-"+(9+i)+"T10:00";
-            db.events.push({id:uid(),line:x.id,status:i<=4?2:i===5?1:0,qty:20,when,plan:when,actual:i<=4?when:"",dest:"MXRC03",note:"示例"});
-          }
-          const latest=readShipmentList(storageKey);
-          localStorage.setItem(storageKey,JSON.stringify([...batch,...latest]));
-          customShipments=[...batch,...latest];initFilters();clear();masterId="DEMO-SD-08";
-        });break;
       case "close":dlg.close();break;
       case "clear":clear();render();break;
       case "detail":detail(r);break;

@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════
-   美客多ERP系统 - 统一样式
+   美客多ERP系统 · 测试版 - 统一样式
    广告模块作用域隔离 + 统一导航样式
    ═══════════════════════════════════════════════════════ */
 
@@ -991,6 +991,17 @@
 .ad-module #weekly-table td:nth-child(n+3):nth-child(-n+6) { width: 120px; }
 .ad-module #weekly-table th:nth-child(n+7),
 .ad-module #weekly-table td:nth-child(n+7) { width: 190px; }
+
+.shell .app-header{padding:10px 20px; height:auto; min-height:68px;display:flex;flex-direction:row;align-items:center;gap:12px;flex-wrap:wrap}
+.app-header .brand{margin:0;flex-shrink:0}
+.app-header .header-right{margin-left:auto}
+.shell .layout>.sidebar{padding-top:12px}
+.page-tools .search-box[hidden]{display:none}
+.page-tools .search-box{width:min(260px,100%);flex-shrink:1}
+.page-head .page-tools{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px}
+
+#history-file[hidden]{display:none}
+@media(max-width:760px){.app-header .header-clocks{justify-content:flex-start}.app-header .header-right{margin-left:0}.app-header .header-time{font-size:12px}}
 #tracking .flow-bulk{display:flex;align-items:center;flex-wrap:nowrap;gap:8px;overflow-x:auto}
 #tracking .flow-bulk button{white-space:nowrap;flex:none;font-size:13px;padding:8px 12px}
 #tracking #group-count{font-size:12px;min-width:130px}

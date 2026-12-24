@@ -48,7 +48,8 @@ window.listing = (() => {
     await new Promise((ok,no)=>{tx.oncomplete=ok;tx.onabort=()=>no(tx.error)});
   }
   const ready=(async()=>{
-    if(location.origin==='http://127.0.0.1:4877'){
+    {
+      if(location.origin!=='http://127.0.0.1:4877')return;
       const response=await fetch('/snapshot.json',{cache:'no-store'});
       if(response.ok){const data=await response.json();for(const batch of [data].flat())await ingest(batch);}
     }
@@ -120,7 +121,7 @@ window.listing = (() => {
       all.get(id).items.add(r.item_id);
     }
     const orders=await previewData.orderBatch();
-    for(const order of orders?.paid||[]){
+    for(const order of (orders||[]).flatMap(b=>b.paid)){
       const row={store:order.store,site:'MLM',platformSku:order.sku,items:new Set()};
       if(!all.has(key(row)))all.set(key(row),row);
     }

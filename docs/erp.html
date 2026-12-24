@@ -1,26 +1,29 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><script src="./shop-directory.js?v=orders103"></script><link rel="stylesheet" href="./dialog-standard.css?v=orders103">
+<head><script src="./shop-directory.js?v=live104"></script><link rel="stylesheet" href="./dialog-standard.css?v=live104">
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>美客多ERP系统</title>
-  <link rel="stylesheet" href="./styles.css?v=orders103" />
+  <title>美客多ERP系统 · 测试版</title>
+  <link rel="stylesheet" href="./styles.css?v=live104" />
   <link rel="stylesheet" href="./erp.css?v=nav109" />
   <link rel="stylesheet" href="./preview.css" />
-  <script src="./preview-data.js?v=orders103"></script>
-<link rel="stylesheet" href="./logistics-flow.css?v=orders103">
+  <script src="./preview-data.js?v=live104"></script>
+<link rel="stylesheet" href="./logistics-flow.css?v=live104">
 <link rel="stylesheet" href="./profit.css?v=roi108">
-  <link rel="stylesheet" href="./ui.css?v=orders103">
-<script src="./reset-preview.js"></script></head>
+  <link rel="stylesheet" href="./ui.css?v=live104">
+</head>
 <body>
-  <aside class="erp-preview-banner"><strong>ERP 测试版</strong><span>测试环境 · 订单时间按墨西哥城显示。</span></aside>
+
   <div class="shell">
     <!-- 顶部栏 -->
     <header class="app-header">
-      <div class="search-box">
-        <span class="search-icon">&#x2315;</span>
-        <input id="global-search" type="search" placeholder="搜索物流单号、SKU、日期..." />
-      </div>
+      <div class="brand">
+          <div class="brand-mark">E</div>
+          <div>
+            <h1>美客多ERP系统 · 测试版</h1>
+            <p>数据总览 &middot; 物流 &middot; 广告</p>
+          </div>
+        </div>
       <div class="header-right">
         <div class="header-clocks">
           <span class="header-time" id="header-time"></span>
@@ -34,13 +37,6 @@
     <div class="layout">
       <!-- 统一侧边栏 -->
       <aside class="sidebar">
-        <div class="brand">
-          <div class="brand-mark">E</div>
-          <div>
-            <h1>美客多ERP系统</h1>
-            <p>数据总览 &middot; 物流 &middot; 广告</p>
-          </div>
-        </div>
         <nav class="nav">
           <div class="nav-group" data-group="products">
             <p class="nav-section-title">基础数据</p>
@@ -122,6 +118,10 @@
             </div>
           </div>
           <div class="page-tools" id="page-tools">
+            <div class="search-box" hidden>
+        <span class="search-icon">&#x2315;</span>
+        <input id="global-search" type="search" placeholder="搜索物流单号、SKU、日期..." />
+      </div>
             <!-- 物流筛选器 -->
             <div class="filters logistics-filters" id="logistics-filters">
               <select id="platform-filter" aria-label="平台筛选"></select>
@@ -185,7 +185,6 @@
         <section id="create" class="view logistics-module">
           <div class="form-page">
             <div class="form-main">
-
               <form id="shipment-form">
                 <input name="recordId" type="hidden" />
                 <section class="form-panel">
@@ -271,6 +270,7 @@
         <section id="tracking" class="view logistics-module">
           <section class="panel">
             <div class="panel-head"><h3>物流时效追踪</h3><span>点击单号可进入编辑</span></div>
+
             <div class="flow-bulk"><button type="button" id="group-select">批量设置总 Shipment ID</button> <button type="button" data-flow="bulk-receive" data-key="">批量登记入库</button> <button type="button" class="lf-main" id="history-import">导入货件</button><button type="button" class="lf-plain" id="history-template">下载导入模板</button><input hidden type="file" id="history-file" accept=".xlsx,.xls"> <span id="group-count"></span></div><div class="table-wrap"><table id="tracking-table"></table></div>
           </section>
         </section>
@@ -422,13 +422,13 @@
   <div id="toast" class="toast hidden"></div>
 
   <!-- 物流系统JS（不修改）-->
-  <script src="./shipment-data.js?v=orders103"></script>
+  <script src="./shipment-data.js?v=live104"></script>
   <script src="./app.js?v=nav109"></script>
   <!-- 统一适配层 -->
-  <script src="./logistics-flow.js?v=orders103"></script>
+  <script src="./logistics-flow.js?v=live104"></script>
   <script src="./profit.js?v=roi108"></script>
-  <script src="./ad-journal.js?v=orders103"></script>
-  <script src="./listing.js?v=orders103"></script>
+  <script src="./ad-journal.js?v=live104"></script>
+  <script src="./listing.js?v=live104"></script>
   <script src="./erp.js?v=nav109"></script>
   <!-- 单品广告诊断（ad_records）独立渲染 -->
   <script>
@@ -606,7 +606,7 @@
     window.loadAdRecords = function() {
       fStore.value = fSku.value = '';
       const day=new URLSearchParams(location.search).get('day')||'';
-      fStart.value=fEnd.value=day;
+      fStart.value=day||'2026-12-01';fEnd.value=day||'2026-12-24';
       loadFilters();
       loadData();
     };

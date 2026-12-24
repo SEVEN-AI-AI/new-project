@@ -1,5 +1,5 @@
 ﻿/**
- * 美客多ERP系统 - 统一逻辑层
+ * 美客多ERP系统 · 测试版 - 统一逻辑层
  * 模块路由切换、广告模块动态加载、文件选择器、一级菜单折叠
  */
 
@@ -146,6 +146,8 @@
     const headerAvatar = $('#header-avatar');
     const sidebar = document.querySelector('.sidebar');
 
+    const searchBox=$('#global-search').closest('.search-box');
+    searchBox.hidden=!['dashboard','tracking','costs','providers','alerts','freight','ml-orders','dispatch','warehouse'].includes(viewId);
     window.pickView(viewId);
     state.currentView = viewId;
     const route = new URL(location.href);
@@ -289,7 +291,7 @@
       document.head.appendChild(cssLink);
 
       // 2. 动态加载广告JS（做 $ 函数隔离）
-      const resp = await fetch('./ad-system.js?v=fx101', { cache: 'no-store' });
+      const resp = await fetch('./ad-system.js?v=live104', { cache: 'no-store' });
       if (!resp.ok) throw new Error('加载广告JS失败');
       let code = await resp.text();
 
