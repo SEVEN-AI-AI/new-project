@@ -11,7 +11,7 @@ const $$ = (s, p = document) => [...p.querySelectorAll(s)];
 const profitColor=n=>n>0?'#087646':n<0?'#c42739':'inherit';
 const profitColumns = [
   ['日期','date'],['店铺','store'],['图片','photo'],['SKU','sku'],['订单量','orders'],
-  ['GMV','gmv'],['单品利润','unit'],['总利润','total_profit'],['广告花费','ad_spend'],['盈亏','net_profit']
+  ['GMV','gmv'],['广告前单品利润','unit'],['总利润','total_profit'],['广告花费','ad_spend'],['盈亏','net_profit']
 ].map(([label,key],i)=>({label,render:r=>{
   if(key==='photo')return listing.photoCell(r);
   const value=r[key];
@@ -731,7 +731,13 @@ const Profit = {
   chartMode: 'summary',
 
   async render() {
-    await this.loadRows();
+    const button=$('#daily-recalc'),status=$('#daily-status');
+    if(button){button.onclick=()=>this.render();button.disabled=true}
+    if(status)status.textContent='正在按日期重新计算…';
+    try{await this.loadRows()}catch(e){if(status)status.textContent='重算失败，原结果未更新。'+e.message;throw e}
+    finally{if(button)button.disabled=false}
+    const pending=this.rows.filter(r=>r.net_profit==null).length;
+    if(status)status.textContent='已核算 '+(this.rows.length-pending)+' 条，待核算 '+pending+' 条。按墨西哥城日期保留单件利润，扣除实际广告费。';
     this.bindChartToggle();
     this.renderKpis();
     if(!this.rows.length||this.rows.some(r=>r.net_profit==null)){
@@ -801,13 +807,14 @@ const Profit = {
     const complete=this.rows.every(r=>r.net_profit!=null);
     const gross = qty!=null?Utils.sum(this.rows, 'gmv'):null;
     const spend = Utils.sum(this.rows, 'ad_spend');
-    const net = complete?Utils.sum(this.rows, 'net_profit'):null;
+    const priced=this.rows.filter(r=>r.net_profit!=null);
+    const net=priced.length?Utils.sum(priced,'net_profit'):null;
     const kpiBox = $('#profit-kpis');
     if (!kpiBox) return;
     kpiBox.innerHTML = [
       { icon: '&#x1F4B5;', label: '总 GMV(US)', value: Utils.fmtNum(gross, 2) },
       { icon: '&#x1F4B0;', label: '广告费(US)', value: Utils.fmtNum(spend, 2) },
-      { icon: '&#x1F4C8;', label: '盈亏(USD)', value: Utils.fmtNum(net, 2), net },
+      { icon: '&#x1F4C8;', label: complete?'盈亏(USD)':'已核算盈亏(USD)', value: net==null?'—':Utils.fmtNum(net, 2), net },
       { icon: '&#x1F6D2;', label: '总订单量', value: Utils.fmtNum(qty) },
     ].map(k => `<div class="kpi profit-kpi-card"><div class="kpi-icon">${k.icon}</div><div class="kpi-copy"><span>${k.label}</span><strong style="color:${profitColor(k.net)}" class="${k.danger ? 'danger' : ''}">${k.value}</strong></div></div>`).join('');
   },

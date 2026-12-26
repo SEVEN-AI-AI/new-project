@@ -176,7 +176,7 @@ function draw(){
   }
  }
  const totals=[...byDay.values()].reduce((a,b)=>a+b,0);
- const summary='<tfoot>'+cells(['','订单汇总',...(daily?['全部日期']:[]),'跨页合计',num(totals)+' 单','','','',...days.map(d=>paid.has(d)?num(byDay.get(d)||0)+' 单':'—'),'','','',''],'td')+'</tfoot>';
+ const summary='<tfoot>'+cells(['','订单汇总',...(daily?['全部日期']:[]),'跨页合计',num(totals),'','','',...days.map(d=>paid.has(d)?num(byDay.get(d)||0):'—'),'','','',''],'td')+'</tfoot>';
  root.querySelector('#table').innerHTML='<div class=scroll><table><thead><tr><th colspan="'+(daily?8:7)+'" class=g>基础及订单数据</th>'+(!days.length?'':'<th colspan="'+days.length+'" class="g mov">'+days.length+' 天逐日销量（件）</th>')+'<th colspan=4 class="g avg">日均销量（件 / 天）</th></tr>'+cells(cols,'th')+'</thead><tbody id=order-detail-tbody>'+(body||'<tr><td colspan="'+cols.length+'">暂无匹配订单</td></tr>')+'</tbody>'+summary+'</table></div><div class=bar><small>共 '+list.length+' 条 · 每页 10 条</small><button class=end data-page="-1" '+(!page?'disabled':'')+'>上一页</button>'+(page+1)+' / '+pages+'<button data-page="1" '+(page===pages-1?'disabled':'')+'>下一页</button></div>';
 }
 for(const ev of ['error','load'])root.addEventListener(ev,e=>{if(e.target.tagName==='IMG')URL.revokeObjectURL(e.target.src)},true);

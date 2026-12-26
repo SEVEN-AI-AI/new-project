@@ -74,7 +74,10 @@ window.dailyPriceLookup=()=>{
    if(shopDirectory.identity(store)!==shopDirectory.identity('跨境1店'))return {reason:'未接入'};
    const hit=history.get(sku)?.filter(([d])=>d<=date).at(-1);
    const item=hit?.[1]||current.get(sku)||{reason:'待定价'};
-   return item.pricing?{unit:calc(item.pricing,date).usdGain}:item;
+   if(!item.pricing)return item.reason?item:{reason:'缺历史定价明细'};
+   // Retain discounts but replace planned advertising with the actual daily charge.
+   const c=calc({...item.pricing,ads:0},date);
+   return Number.isFinite(c.usdGain)&&c.usd>0?{unit:c.usdGain}:{reason:'请核对成本与汇率'};
  };
 };
 function metrics(r){
@@ -393,7 +396,7 @@ window.showProfit=()=>{
   more('平台费用与税率','commission tax shop refund storage other vat')+
   more('包装与海运测算','l w z kg pack rate','<p>箱规体积 × 海运报价 ÷ 单箱数量。手填头程单件优先。</p>')+
   more('测算汇率','cny usd','<p id="pk-rate"></p>'+btn('rates','使用最新汇率'))+
-  '</section><aside class="pk-box pk-summary"><h3>测算结果</h3><div id="pk-results"></div><p id="pk-msg" role="status"></p><div class="pk-buttons">'+btn('clear','不保存并清空')+'<button class="lf-main" type="submit">'+(row?'保存修改':'保存到选品池')+'</button></div></aside></form><details class="pk-box"><summary>查看全部 '+headers.length+' 项明细</summary><div id="pk-details"></div></details>';
+  '</section><aside class="pk-box pk-summary"><h3>测算结果</h3><div id="pk-results"></div><p id="pk-msg" role="status"></p><div class="pk-buttons">'+btn('clear','清空')+'<button class="lf-main" type="submit">'+(row?'保存修改':'保存到选品池')+'</button></div></aside></form><details class="pk-box"><summary>查看全部 '+headers.length+' 项明细</summary><div id="pk-details"></div></details>';
   const f=calcPage.querySelector('form'),el=k=>f.elements.namedItem(k),msg=f.querySelector('#pk-msg'),rate=f.querySelector('#pk-rate');
   rate.textContent=row?'已保存的测算汇率':fx?'欧洲央行 · '+fx.date:'等待获取汇率，也可手填';
   f.addEventListener('invalid',e=>{const d=e.target.closest('details');if(d)d.open=true},true);
@@ -406,7 +409,7 @@ window.showProfit=()=>{
    f.querySelector('#pk-results').innerHTML=
    '<table class="pk-break"><thead><tr><th>成本与收益</th><th>单件 · MXN</th><th>整批 · MXN</th></tr></thead><tbody>'+lines.map(([label,val],i)=>'<tr class="'+(i===lines.length-1?tone(14,val):i===9?'pk-ad-sum':'')+'"><td>'+label+'</td><td>'+fmt(3,val)+'</td><td>'+fmt(3,val!=null&&v.qty>0?val*v.qty:null)+'</td></tr>').join('')+'</tbody></table>'+
    '<section class="pk-indicators"><h3>经营指标</h3><div class="pk-kpi">'+kpi(16,'单件总毛利 · RMB')+kpi(15,'总毛利率')+kpi(37,'备货成本 · RMB',true)+kpi(38,'整批总毛利 · RMB',true)+kpi(39,'预计月总毛利 · RMB',true)+kpi(26,'回本周期 · 月',true)+kpi(23,'资金回报率（广告前）',true)+'</div>'+
-   '<div class="pk-ratios">'+[17,24,25].map(i=>'<article><small>'+headers[i]+'</small><b>'+fmt(i,ns[i])+'</b><small class="pk-metric-note">'+h(tips[i])+'</small></article>').join('')+'</div></section>';
+   '<div class="pk-ratios">'+[17,24,25].map(i=>'<article tabindex="0" aria-describedby="pk-tip-'+i+'"><small>'+headers[i]+'</small><b>'+fmt(i,ns[i])+'</b><small role="tooltip" id="pk-tip-'+i+'" class="pk-metric-note">'+h(tips[i])+'</small></article>').join('')+'</div></section>';
    const wrap=calcPage.querySelector('#pk-details'),x=wrap.firstChild?.scrollLeft||0;
    wrap.innerHTML=table([{v:encodeSelection(v),photo}],false);wrap.firstChild.scrollLeft=x;
    msg.textContent=ns[14]==null?'请补全售价、采购、头程或箱规及汇率。':'未保存的内容在离开页面后清空。';

@@ -104,3 +104,14 @@
 #pick-calc #pk-results .pk-ratios{align-items:stretch;padding:0;border:0}
 #pick-calc .pk-grid label span small{white-space:nowrap;flex-shrink:0}
 #pick-calc .pk-grid label span input{padding-right:5px}
+
+#pick-calc .pk-break{table-layout:fixed;width:100%;max-width:760px;margin-inline:auto}
+#pick-calc .pk-break :is(td,th){padding:12px 10px;line-height:1.55;white-space:normal;overflow-wrap:anywhere}
+#pick-calc .pk-break :is(td,th):first-child{width:42%}
+#pick-calc .pk-break :is(td,th):nth-child(n+2){text-align:center}
+#pick-calc #pk-results .pk-kpi,#pick-calc #pk-results .pk-ratios{gap:14px}
+#pick-calc .pk-ratios article{position:relative;cursor:help;padding:16px 6px}
+#pick-calc .pk-ratios [role=tooltip]{display:none;position:absolute;bottom:100%;z-index:4;width:min(245px,80vw);background:#193553;color:white;padding:10px 12px;border-radius:7px;font-size:13px;line-height:1.6;box-sizing:border-box}
+#pick-calc .pk-ratios article:is(:hover,:focus) [role=tooltip]{display:block}
+#pick-calc .pk-ratios article:first-child small[role]{left:0}
+#pick-calc .pk-ratios article:last-child small[role]{right:0}

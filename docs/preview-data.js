@@ -173,16 +173,25 @@ window.previewData = (() => {
       row.ad_spend+=ad.spend;
     }
     const money=n=>Math.round((n+Number.EPSILON)*100)/100;
-    return [...rows.values()].map(r=>{
+    const ledgerKey='new-project.preview.reset1.daily-profit.v2';
+    const ledger=JSON.parse(localStorage.getItem(ledgerKey)||'{}');
+    const businessDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Mexico_City'}).format(new Date());
+    const result=[...rows.values()].map(r=>{
       const covered=coverage.has(scope(r));
       if(covered&&r.orders==null)Object.assign(r,{orders:0,gmv:0,quantity:0,orderIds:[]});
       const price=r.paired?pricing(r.store,r.sku,r.date):{reason:'待配对'};
-      const unit=price.unit??null;
+      const id=JSON.stringify([r.store,r.date,r.sku]);
+      const saved=r.paired&&r.date<businessDay?ledger[id]:null;
+      const unit=saved?.unit??price.unit??null;
       const total=!covered?null:r.quantity===0?0:unit==null?null:money(unit*r.quantity);
       const spend=money(r.ad_spend);
-      return {...r,unit,reason:price.reason,total_profit:total,ad_spend:spend,
-        net_profit:total==null?null:money(total-spend)};
+      const net=total==null?null:money(total-spend);
+      if(covered&&r.paired&&Number.isFinite(unit)&&r.date<=businessDay)
+        ledger[id]={unit,quantity:r.quantity,spend,net};
+      return {...r,unit,reason:unit==null?price.reason:null,total_profit:total,ad_spend:spend,net_profit:net};
     });
+    localStorage.setItem(ledgerKey,JSON.stringify(ledger));
+    return result;
   }
   async function get(url) {
     const { pathname, searchParams: query } = new URL(url, location.href);

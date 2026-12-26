@@ -7,9 +7,9 @@
   <link rel="stylesheet" href="./styles.css?v=live104" />
   <link rel="stylesheet" href="./erp.css?v=nav109" />
   <link rel="stylesheet" href="./preview.css" />
-  <script src="./preview-data.js?v=live104"></script>
+  <script src="./preview-data.js?v=112"></script>
 <link rel="stylesheet" href="./logistics-flow.css?v=live104">
-<link rel="stylesheet" href="./profit.css?v=selection111">
+<link rel="stylesheet" href="./profit.css?v=112">
   <link rel="stylesheet" href="./ui.css?v=live104">
 </head>
 <body>
@@ -323,7 +323,7 @@
           <!-- 视图2：每日盈利表 -->
           <section id="ad-profit" class="view">
             <button class="ghost-btn listing-warning" hidden type="button"></button>
-            <div class="kpi-grid compact" id="profit-kpis"></div>
+            <div class="lf-head"><button type="button" class="ghost-btn" id="daily-recalc">重新计算</button><span role="status" id="daily-status"></span></div><div class="kpi-grid compact" id="profit-kpis"></div>
             <div class="split profit-visuals">
               <section class="panel">
                 <div class="panel-head profit-trend-head">
@@ -424,10 +424,10 @@
   <script src="./app.js?v=nav109"></script>
   <!-- 统一适配层 -->
   <script src="./logistics-flow.js?v=live104"></script>
-  <script src="./profit.js?v=selection111"></script>
+  <script src="./profit.js?v=112"></script>
   <script src="./ad-journal.js?v=live104"></script>
-  <script src="./listing.js?v=110"></script>
-  <script src="./erp.js?v=110"></script>
+  <script src="./listing.js?v=112"></script>
+  <script src="./erp.js?v=112"></script>
   <!-- 单品广告诊断（ad_records）独立渲染 -->
   <script>
   (function() {
