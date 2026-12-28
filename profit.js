@@ -24,7 +24,7 @@ function ensure(){
 function persist(){
  if(localStorage.getItem(key)!==rev)throw Error("其他窗口已更新，请刷新后重试。");
  rememberPrices(rev?JSON.parse(rev):{rows:[]});
- data.shop=shop;const s=JSON.stringify(data);localStorage.setItem(key,s);rev=s;
+ data.shop=shop;const s=JSON.stringify(data);localStorage.setItem(key,s);rev=s;syncClock();
 }
 function calc(r,day){
  const fx=erpFx.at(day);
@@ -39,11 +39,12 @@ const btn=(title,a,id="",cls="plain")=>`<button type="button" data-pr="${a}" dat
 const opts=(xs,v)=>xs.map(x=>`<option ${x===v?"selected":""} value="${h(x)}">${h(x)}</option>`).join("");
 const flag=g=>g<0?"loss":"win";
 // Capture changes by Mexico City business day. Older days use the earliest known plan.
+const priceSku=v=>String(v??'').normalize('NFKC').trim().toUpperCase();
 function priceIndex(rows){
  const map=new Map();
  for(const r of rows){
    if(shopDirectory.identity(r.shop)!==shopDirectory.identity('跨境1店'))continue;
-   const k=r.sku;
+   const k=priceSku(r.sku);
    if(!map.has(k))map.set(k,[]);
    if(!r.paused)map.get(k).push(r);
  }
@@ -52,12 +53,12 @@ function priceIndex(rows){
    if(!r)return [sku,{reason:plans.length?'多个启用方案，请保留一个':'已暂停'}];
    const c=calc(r);
    const unit=c.usdGain;
-   return [sku,Number.isFinite(unit)&&c.usd>0?{unit,pricing:Object.fromEntries(Object.keys(defaults).filter(k=>typeof defaults[k]==="number").map(k=>[k,r[k]]))}:{reason:'请核对成本与汇率'}];
+   return [sku,Number.isFinite(unit)&&c.usd>0?{unit,rmb:Number(c.profit.toFixed(2)),pricing:Object.fromEntries(Object.keys(defaults).filter(k=>typeof defaults[k]==="number").map(k=>[k,r[k]]))}:{reason:'请核对成本与汇率'}];
  }));
 }
 function rememberPrices(previous){
  const old=priceIndex(previous.rows),next=priceIndex(data.rows);
- const history=new Map(data.dailyPrices||[]);
+ const history=new Map((data.dailyPrices||[]).map(([k,v])=>[priceSku(k),v]));
  const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Mexico_City'}).format(new Date());
  for(const sku of new Set([...old.keys(),...next.keys()])){
    const a=old.get(sku),b=next.get(sku)||{reason:'待定价'};
@@ -67,14 +68,43 @@ function rememberPrices(previous){
  }
  data.dailyPrices=[...history];
 }
+let queue=Promise.resolve(),locks=new Map();
+function syncClock(){
+ if(!sessionStorage.getItem('erp.clock.auth')||!shopDirectory.active('跨境1店'))return;
+ const source=JSON.parse(localStorage.getItem(key)||'{}');
+ if(!source.rows?.some(r=>shopDirectory.same(r.shop,'跨境1店')))return;
+ const rows=[...priceIndex(source.rows)].filter(([,r])=>Number.isFinite(r.unit)).map(([sku,r])=>[sku,r.unit]);
+ return queue=queue.then(async()=>{
+ const res=await fetch('/api/v1/selection',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+sessionStorage.getItem('erp.clock.auth')},body:JSON.stringify({op:"clock",rows:rows.concat([...priceIndex(source.rows)].filter(([,r])=>Number.isFinite(r.rmb)).map(([sku,r])=>['RMB|'+sku,r.rmb]))}),signal:AbortSignal.timeout(5000)});
+ if(!res.ok)throw Error();
+ const all=await res.json();
+ locks=new Map(all.map(r=>[JSON.stringify([r.day,r.sku]),r.unit]));
+ const label=document.querySelector('#profit-clock');
+ if(label)label.textContent='北京时间 14:00 固定毛利润 · 已同步 '+rows.length+' 个 SKU'+(all.length?' · 最近采集 '+new Date(all.at(-1).captured).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}):' · 等待采集');
+ }).catch(()=>{const label=document.querySelector('#profit-clock');if(label)label.textContent='定时服务未连接，暂用利润表定价'});
+}
+document.getElementById('clock-auth').onclick=async()=>{
+const dialog=document.createElement('dialog');dialog.className='lf-dialog';dialog.innerHTML='<form method="dialog"><h3>跨境1店定时采集</h3><label>正式版访问码<input type="password" required autocomplete="off"></label><button value="ok">连接</button></form>';document.body.append(dialog);dialog.onclose=()=>{if(dialog.returnValue==='ok'){sessionStorage.setItem('erp.clock.auth',dialog.querySelector('input').value);syncClock()}dialog.remove()};dialog.showModal()};
+window.syncProfitClock=syncClock;
+window.addEventListener('erp-rates',syncClock);
+syncClock();
 window.dailyPriceLookup=()=>{
  const source=JSON.parse(localStorage.getItem(key)||'{"rows":[]}');
- const current=priceIndex(source.rows),history=new Map(source.dailyPrices||[]);
+ const current=priceIndex(source.rows),history=new Map((source.dailyPrices||[]).map(([k,v])=>[priceSku(k),v]));
  return (store,sku,date)=>{
    if(shopDirectory.identity(store)!==shopDirectory.identity('跨境1店'))return {reason:'未接入'};
+   sku=priceSku(sku);
+   const locked=locks.get(JSON.stringify([date,sku]));
+   const lockedRmb=locks.get(JSON.stringify([date,'RMB|'+sku]));
    const hit=history.get(sku)?.filter(([d])=>d<=date).at(-1);
-   const item=hit?.[1]||current.get(sku)||{reason:'待定价'};
-   return item.pricing?{unit:calc(item.pricing,date).usdGain}:item;
+   const plan=current.get(sku);
+   const item=(!hit||hit[1]?.reason==='待定价'&&!hit[0])?plan||{reason:'本店无匹配定价'}:hit[1];
+   const priced=item.pricing?calc(item.pricing,hit?.[0]?date:undefined):null;
+   const rmb=lockedRmb??(priced?Number(priced.profit.toFixed(2)):item.rmb);
+   const unit=locked??priced?.usdGain??item.unit;
+   if(Number.isFinite(locked))return {unit,locked:true,rmb,basis:'北京时间 14:00 定时毛利润（离线时恢复后补采）'};
+   if(!Number.isFinite(unit))return {reason:item.reason||'请核对成本与汇率'};
+   return {unit,rmb,basis:hit?.[0]?'按 '+hit[0]+' 生效定价':'无当日定价记录，按最早可用定价补算'};
  };
 };
 function metrics(r){
@@ -100,7 +130,7 @@ function render(){
  const values=[`<span class="lf-photo" data-pic="${h(r.sku)}" data-img="${h(r.img)}">◇</span>${btn(r.sku,"edit",r.id,"link")}`,fmt(c.dollar),fmt(r.price),fmt(r.buy*c.cny),fmt(r.first*c.cny),f("refund"),f("commission"),f("rfc"),f("tax"),fmt(r.last),fmt(r.fixed),f("storage"),f("ads"),f("discount"),fmt(c.gain,3),percent(c.margin),fmt(c.profit),fmt(r.first),percent(c.acos),fmt(c.before),fmt(c.cny,6),fmt(c.usd,8),percent(c.roi),btn("编辑","edit",r.id,"link")+btn(r.paused?"恢复":"暂停","toggle",r.id,r.paused?"ok":"danger")];
  return "<tr>"+values.map((v,i)=>`<td class="${i>=14&&i<=16?flag(c.gain):""}">${v}</td>`).join("")+"</tr>"
  }).join("")||`<tr><td colspan="${cols.length}" class="pr-empty">${all.length?"当前筛选没有结果":"当前店铺还没有定价方案，可导入定价表或新增 SKU。"}</td></tr>`}</tbody></table></div>`;
- root.querySelectorAll("[data-pic]").forEach(async el=>{const image=(el.dataset.img?(await shipmentImageStore(el.dataset.img).catch(()=>null))?.photo:null)||catalog.find(x=>x.sku===el.dataset.pic)?.image;if(el.isConnected&&image instanceof Blob){const img=new Image();img.src=URL.createObjectURL(image);urls.push(img.src);el.replaceChildren(img)}});
+ root.querySelectorAll("[data-pic]").forEach(async el=>{const image=(el.dataset.img?(await shipmentImageStore(el.dataset.img).catch(()=>null))?.photo:null)||catalog.find(x=>priceSku(listing.code(x))===priceSku(el.dataset.pic))?.image;if(el.isConnected&&image instanceof Blob){const img=new Image();img.src=URL.createObjectURL(image);urls.push(img.src);el.replaceChildren(img)}});
 }
 function popup(title,html,action,submit){
  dialog.innerHTML=`<div class="lf-head"><h3>${h(title)}</h3>${btn("关闭 ×","close","","link")}</div><form>${html}<div role="alert"></div><button class="lf-main">${action}</button></form>`;
@@ -123,10 +153,10 @@ function values(form){
 }
 function batchPricing(products){
  const rows=products.map(p=>{
-  const used=data.rows.filter(r=>shopDirectory.same(r.shop,shop)&&r.sku===p.sku);
+  const used=data.rows.filter(r=>shopDirectory.same(r.shop,shop)&&priceSku(r.sku)===priceSku(listing.code(p)));
   let name="标准",i=2;
   while(used.some(r=>r.name===name))name="方案 "+i++;
-  return {...defaults,...config(),id:uid(),shop,sku:p.sku,name,price:"",buy:p.purchaseCost??"",first:p.freightCost??"",fixed:0};
+  return {...defaults,...config(),id:uid(),shop,sku:listing.code(p),name,price:"",buy:p.purchaseCost??"",first:p.freightCost??"",fixed:0};
  });
  const fields=["price","buy","first","last","fixed","ads"];
  const form=popup(shop+" · 批量定价（"+rows.length+" 款）",
@@ -156,10 +186,10 @@ async function pickProduct(){
  const chosen=new Set();
  const amount=v=>v==null?"待填写":String(+v.toFixed(4));
  function list(){
-  const rows=catalog.filter(p=>!data.rows.some(r=>shopDirectory.same(r.shop,shop)&&r.sku===p.sku)&&[p.sku,p.skuCode,p.name].some(v=>keyOf(v).includes(keyOf(input.value))));
+  const rows=catalog.filter(p=>!data.rows.some(r=>shopDirectory.same(r.shop,shop)&&priceSku(r.sku)===priceSku(listing.code(p)))&&[p.sku,p.skuCode,p.name].some(v=>keyOf(v).includes(keyOf(input.value))));
   target.innerHTML='<div class="lf-scroll"><table><thead><tr><th><input type="checkbox" id="pr-all" aria-label="全选当前结果"></th><th>图片 / SKU</th><th>品名</th><th>采购 ¥</th><th>头程 ¥</th><th>合计 ¥</th><th>操作</th></tr></thead><tbody>'+rows.map(p=>{
-   const has=data.rows.some(r=>shopDirectory.same(r.shop,shop)&&r.sku===p.sku);
-   return '<tr><td><input type="checkbox" data-pick="'+h(p.sku)+'" aria-label="勾选 '+h(p.sku)+'" '+(chosen.has(p.sku)?'checked':'')+'></td><td><span class="lf-photo">◇</span>'+btn(p.sku,"choose",p.sku,"link")+'</td><td>'+h(p.name)+'</td><td>'+amount(p.purchaseCost)+'</td><td>'+amount(p.freightCost)+'</td><td>'+amount(p.purchaseCost==null||p.freightCost==null?null:p.purchaseCost+p.freightCost)+'</td><td>'+btn("选择","choose",p.sku,"plain")+'</td></tr>';
+   const has=data.rows.some(r=>shopDirectory.same(r.shop,shop)&&priceSku(r.sku)===priceSku(listing.code(p)));
+   return '<tr><td><input type="checkbox" data-pick="'+h(p.sku)+'" aria-label="勾选 '+h(p.sku)+'" '+(chosen.has(p.sku)?'checked':'')+'></td><td><span class="lf-photo">◇</span>'+btn(listing.code(p),"choose",p.sku,"link")+'</td><td>'+h(p.name)+'</td><td>'+amount(p.purchaseCost)+'</td><td>'+amount(p.freightCost)+'</td><td>'+amount(p.purchaseCost==null||p.freightCost==null?null:p.purchaseCost+p.freightCost)+'</td><td>'+btn("选择","choose",p.sku,"plain")+'</td></tr>';
   }).join("")+'</tbody></table></div>'+(rows.length?'':'<p>没有匹配的未定价产品</p>')+btn("前往产品表","catalog","","link");
   target.insertAdjacentHTML("beforeend",'<div id="pr-selection"><span></span><button type="button" id="pr-next" class="lf-main">下一步 · 定价</button></div>');
   const all=target.querySelector("#pr-all"),next=target.querySelector("#pr-next");
@@ -194,7 +224,7 @@ function edit(existing,product){
  const used=data.rows.filter(x=>shopDirectory.same(x.shop,shop)&&x.sku===product?.sku);
  let name="标准",i=2;
  while(used.some(x=>x.name===name))name="方案 "+i++;
- const row=existing||{...defaults,...config(),name,sku:product.sku,price:0,buy:product.purchaseCost??"",first:product.freightCost??"",fixed:0};
+ const row=existing||{...defaults,...config(),name,sku:listing.code(product),price:0,buy:product.purchaseCost??"",first:product.freightCost??"",fixed:0};
 
  const form=popup(shop+" · "+row.sku+" · "+(existing?"编辑定价":"新增定价"),'<div id="pr-live"></div><datalist id="pr-catalog">'+opts(catalog.map(x=>x.sku))+'</datalist>'+[["定价与成本",["price","buy","first","last","fixed","cny","usd"]],["费用占售价比例",pct],["产品与数量",["sku","local","cross1","cross2"]]].map(([t,ks])=>'<b>'+t+'</b><div class="lf-fields">'+ks.map(k=>field(k,row[k])).join("")+'</div>').join("")+'<label>替换 SKU 图片<input type="file" accept="image/png,image/jpeg,image/webp" id="pr-picture"></label>',"保存定价",async f=>{
  const v={...values(f),name:row.name};if(!v.sku||!v.name)throw Error("请填写 SKU 和方案");
@@ -278,20 +308,20 @@ window.showProfit=()=>{
 // Product selection: only explicit saves persist, in the current ERP environment.
 ;(()=>{
  const calcPage=document.getElementById('pick-calc'),pool=document.getElementById('pick-pool'),h=escapeHtml;
- const headers='图片|产品名称|预计售价 (USD)|预计售价 (MXN)|采购成本 (MXN)|头程成本 (MXN)|退款损耗 (MXN)|平台佣金 (MXN)|预估税费 (MXN)|店铺税点 (MXN)|尾程运费 (MXN)|固定/其他成本 (MXN)|仓储费 (MXN)|实际广告费（税前）(MXN)|广告后单件利润 (MXN)|广告后利润率|广告后单件利润 (RMB)|盈亏平衡ACOS|采购单价 (RMB)|头程单件 (RMB)|广告前单件利润 (MXN)|广告前利润率|广告前单件利润 (RMB)|单件资金回报率（广告前）|目标ACOS|预计TACOS|目标广告费剩余额度（含税）(MXN)|竞品中位售价 (MXN)|相对竞品溢价率|包装长 (cm)|包装宽 (cm)|包装高 (cm)|单件毛重 (kg)|单件体积 (CBM)|单箱数量 (pcs)|海运报价 (RMB/CBM)|本批头程总费 (RMB)|整批备货成本 (RMB)|整批利润 (RMB)'.split('|');
+ const headers='图片|产品名称|预计售价 (USD)|预计售价 (MXN)|采购成本 (MXN)|头程成本 (MXN)|退款损耗 (MXN)|平台佣金 (MXN)|预估税费 (MXN)|店铺税点 (MXN)|尾程运费 (MXN)|固定/其他成本 (MXN)|仓储费 (MXN)|实际广告费（税前）(MXN)|单件毛利 (MXN)|毛利率|单件毛利 (RMB)|盈亏平衡ACOS|采购单价 (RMB)|头程单件 (RMB)|广告前单件利润 (MXN)|广告前利润率|广告前单件利润 (RMB)|资金回报率|目标ACOS|预计TACOS|目标广告费剩余额度（含税）(MXN)|预计月销量（件）|回本周期（月）|包装长 (cm)|包装宽 (cm)|包装高 (cm)|单件毛重 (kg)|单件体积 (CBM)|单箱数量 (pcs)|海运报价 (RMB/CBM)|本批头程总费 (RMB)|整批备货成本 (RMB)|整批利润 (RMB)'.split('|');
  const groups=[
- ['商品与售价',[['name','产品名称'],['price','预计售价','MXN'],['peer','竞品中位售价','MXN'],['qty','备货数量','件'],['buy','采购单价','RMB'],['first','头程单件','RMB']]],
- ['平台费用与营销',[['refund','退款损耗','%',3],['commission','平台佣金','%',20],['tax','预估税率','%',10.5],['shop','店铺税点','%',3],['last','尾程运费','MXN'],['other','固定 / 其他成本','MXN'],['storage','仓储费率','%',1],['ads','实际广告费（税前）','MXN'],['vat','广告费税率','%',16],['goal','目标广告后利润率','%',12]]],
+ ['商品与售价',[['name','产品名称'],['price','预计售价','MXN'],['monthly','预计月销量','件'],['qty','备货数量','件'],['buy','采购单价','RMB'],['first','头程单件','RMB']]],
+ ['平台费用与营销',[['refund','退款损耗','%',3],['commission','平台佣金','%',20],['tax','预估税率','%',10.5],['shop','店铺税点','%',3],['last','尾程运费','MXN'],['other','固定 / 其他成本','MXN'],['storage','仓储费率','%',1],['adPct','广告费率（税前）','%']]],
  ['包装与海运',[['l','包装长','cm'],['w','包装宽','cm'],['z','包装高','cm'],['kg','单件毛重','kg'],['pack','单箱数量','件'],['rate','海运报价','RMB/CBM',3200]]],
  ['测算汇率',[['cny','1 人民币折合','MXN'],['usd','1 比索折合','USD']]]];
- const fields=groups.flatMap(g=>g[1]),percent=new Set([15,17,21,23,24,25,28]);
- const tips={17:'广告前利润率 ÷ (1 + 广告费税率)',23:'广告前单件利润 ÷ (采购成本 + 头程成本)',24:'(广告前利润率 − 目标广告后利润率) ÷ (1 + 广告费税率)',25:'含税广告费 ÷ 预计售价',26:'广告后单件利润 − 售价 × 目标广告后利润率，负值表示已超额',36:'包装长 × 宽 × 高 ÷ 1,000,000 × 海运报价 ÷ 单箱数量。按指定口径为单件分摊值。',37:'采购单价 × 备货数量',38:'广告后单件利润（RMB）× 备货数量'};
+ const fields=groups.flatMap(g=>g[1]),percent=new Set([15,17,21,23,24,25]);
+ const tips={28:'备货成本 ÷（单件毛利 RMB × 预计月销量）',17:'广告前利润率 ÷ (1 + 广告费税率)',23:'广告前单件利润 ÷ (采购成本 + 头程成本)',24:'(广告前利润率 − 目标广告后利润率) ÷ (1 + 广告费税率)',25:'含税广告费 ÷ 预计售价',26:'广告后单件利润 − 售价 × 目标广告后利润率，负值表示已超额',36:'包装长 × 宽 × 高 ÷ 1,000,000 × 海运报价 ÷ 单箱数量。按指定口径为单件分摊值。',37:'采购单价 × 备货数量',38:'广告后单件利润（RMB）× 备货数量'};
  function compute(v){
   const {price:p,buy,cny,usd,qty,pack,rate,l,w,z,peer}=v,vol=l*w*z/1e6,freight=pack&&vol&&v.rate!=null?vol*rate/pack:null;
   const first=v.first??freight,t=1+v.vat/100,fees=[v.refund,v.commission,v.tax,v.shop].map(r=>p*r/100),storage=p*v.storage/100;
   const cost=(buy+first)*cny,pre=p&&cny&&buy!=null&&first!=null?p-cost-fees.reduce((a,b)=>a+b,0)-v.last-v.other-storage:null;
   const post=pre==null?null:pre-v.ads*t;
-  const nums=[null,null,p&&usd?p*usd:null,p,cny&&buy!=null?buy*cny:null,cny&&first!=null?first*cny:null,...fees,v.last??0,v.other??0,storage,v.ads??0,post,post==null?null:post/p,post==null?null:post/cny,pre==null?null:pre/p/t,buy,first,pre,pre==null?null:pre/p,pre==null?null:pre/cny,pre==null||!cost?null:pre/cost,pre==null?null:(pre/p-v.goal/100)/t,p?v.ads*t/p:null,post==null?null:post-p*v.goal/100,peer,p&&peer?p/peer-1:null,l,w,z,v.kg,vol||null,pack,rate,freight,qty&&buy!=null?buy*qty:null,qty&&post!=null?post/cny*qty:null];
+  const nums=[null,null,p&&usd?p*usd:null,p,cny&&buy!=null?buy*cny:null,cny&&first!=null?first*cny:null,...fees,v.last??0,v.other??0,storage,v.ads??0,post,post==null?null:post/p,post==null?null:post/cny,pre==null?null:pre/p/t,buy,first,pre,pre==null?null:pre/p,pre==null?null:pre/cny,pre==null||!cost?null:pre/cost,pre==null?null:(pre/p-v.goal/100)/t,p?v.ads*t/p:null,post==null?null:post-p*v.goal/100,v.monthly,v.monthly&&qty&&post>0?buy*qty*cny/(post*v.monthly):null,l,w,z,v.kg,vol||null,pack,rate,freight,qty&&buy!=null?buy*qty:null,qty&&post!=null?post/cny*qty:null];
   return nums;
  }
  const fmt=(i,v)=>!Number.isFinite(v)?'—':percent.has(i)?(v*100).toFixed(2)+'%':i===33?v.toFixed(6):[29,30,31,32,34].includes(i)?String(v):v.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -341,35 +371,34 @@ window.showProfit=()=>{
  function field([k,label,u,def],data){
   const val=data[k]??def??'';
   const min=['pack','qty'].includes(k)?1:['price','cny','usd'].includes(k)?0.00000001:0;
-  return '<label>'+label+'<span><input name="'+k+'" '+(k==='name'?'maxlength="120" type="text" placeholder="填写产品名称"':'type="number" min="'+min+'" step="'+(['qty','pack'].includes(k)?1:'any')+'" '+(u==='%'?'max="100"':'')+' placeholder="'+(k==='first'?'按箱规自动算':['last','other','ads'].includes(k)?'0':'请输入')+'"')+(['name','price','buy','usd','cny'].includes(k)?' required':'')+' value="'+h(val)+'"><small>'+(u||'')+'</small></span></label>'
+  return '<label>'+label+'<span><input name="'+k+'" '+(k==='name'?'maxlength="120" type="text" placeholder="填写产品名称"':'type="number" min="'+min+'" step="'+(['qty','pack','monthly'].includes(k)?1:'any')+'" '+(u==='%'?'max="100"':'')+' placeholder="'+(k==='first'?'按箱规自动算':['last','other','ads'].includes(k)?'0':'请输入')+'"')+(['name','price','buy','usd','cny'].includes(k)?' required':'')+' value="'+h(val)+'"><small>'+(u||'')+'</small></span></label>'
  }
  function table(records,actions){
   return '<div class="pk-table"><table><thead><tr>'+headers.map((t,i)=>'<th title="'+h(tips[i]||t)+'">'+t+'</th>').join('')+(actions?'<th>操作</th>':'')+'</tr></thead><tbody>'+records.map(r=>'<tr data-key="'+r.id+'"><td>'+pic(r)+'</td><td>'+h(r.v.name||'待命名')+'</td>'+compute(r.v).slice(2).map((v,j)=>'<td class="'+tone(j+2,v)+'">'+fmt(j+2,v)+'</td>').join('')+(actions?'<td>'+btn('edit','编辑')+btn('remove','删除')+'</td>':'')+'</tr>').join('')+'</tbody></table></div>'
  }
  function form(row){
   const token=++revision;editing=row?.id;photo=row?.photo||'';loading=false;manual=!!row;
-  const fx=erpFx.at(),data=row?.v||{cny:fx?.cny,usd:fx?.usd};
+  const fx=erpFx.at(),data=row?{...row.v,adPct:row.v.adPct??(row.v.price?Number(((row.v.ads||0)*100/row.v.price).toFixed(8)):0)}:{cny:fx?.cny,usd:fx?.usd};
   const inputs=keys=>'<div class="pk-grid">'+keys.split(' ').map(k=>field(fields.find(a=>a[0]===k),data)).join('')+'</div>';
   const more=(title,keys,extra='')=>'<details open><summary>'+title+'</summary>'+inputs(keys)+extra+'</details>';
   calcPage.innerHTML='<form class="pk-layout"><section class="pk-box pk-inputs"><h3>商品参数</h3><div class="pk-upload"><label id="pk-img">'+pic({photo})+'<input hidden type="file" accept="image/png,image/jpeg,image/webp"></label>'+inputs('name')+btn('erase','移除图片')+'</div>'+
-  inputs('price buy first last ads qty')+
-  more('平台费用与税率','commission tax shop refund storage other vat')+
+  inputs('price buy first last adPct qty monthly')+
+  more('平台费用与税率','commission tax shop refund storage other')+
   more('包装与海运测算','l w z kg pack rate','<p>箱规体积 × 海运报价 ÷ 单箱数量。手填头程单件优先。</p>')+
-  more('竞品与目标利润率','peer goal')+
   more('测算汇率','cny usd','<p id="pk-rate"></p>'+btn('rates','使用最新汇率'))+
-  '</section><aside class="pk-box pk-summary"><h3>测算结果</h3><div id="pk-results"></div><p id="pk-msg" role="status"></p><div class="pk-buttons">'+btn('clear','不保存并清空')+'<button class="lf-main" type="submit">'+(row?'保存修改':'保存到选品池')+'</button></div></aside></form><details class="pk-box"><summary>查看全部 39 项明细</summary><div id="pk-details"></div></details>';
+  '</section><aside class="pk-box pk-summary"><h3>测算结果</h3><div id="pk-results"></div><p id="pk-msg" role="status"></p><div class="pk-buttons">'+btn('clear','清空')+'<button class="lf-main" type="submit">'+(row?'保存修改':'保存到选品池')+'</button></div></aside></form><details class="pk-box"><summary>查看全部 39 项明细</summary><div id="pk-details"></div></details>';
   const f=calcPage.querySelector('form'),el=k=>f.elements.namedItem(k),msg=f.querySelector('#pk-msg'),rate=f.querySelector('#pk-rate');
   rate.textContent=row?'已保存的测算汇率':fx?'欧洲央行 · '+fx.date:'等待获取汇率，也可手填';
   f.addEventListener('invalid',e=>{const d=e.target.closest('details');if(d)d.open=true},true);
-  function values(){return Object.fromEntries(fields.map(([k,,u])=>[k,k==='name'?el(k).value.trim():el(k).value===''?(u==='%'?0:null):Number(el(k).value)]))}
+  function values(){const v=Object.fromEntries(fields.map(([k,,u])=>[k,k==='name'?el(k).value.trim():el(k).value===''?(u==='%'?0:null):Number(el(k).value)]));return {...v,ads:v.price*v.adPct/100,vat:16,goal:row?.v.goal??12,peer:row?.v.peer??null}}
   function draw(){
    const v=values(),ns=compute(v);
    el('first').placeholder=ns[36]==null?'按箱规自动算':'自动 '+fmt(36,ns[36]);
-   const lines=[['预计售价',ns[3]],['采购成本',ns[4]],['头程费用',ns[5]],['尾程运费',ns[10]],['平台佣金',ns[7]],['税费与店铺税点',v.price?ns[8]+ns[9]:null],['退款、仓储与其他',v.price?ns[6]+ns[12]+ns[11]:null],['广告费（含税）',ns[13]*(1+v.vat/100)],['广告后利润',ns[14]]];
-   const kpi=(i,title)=>'<article title="'+h(tips[i]||title)+'"><small>'+title+'</small><b class="'+tone(i,ns[i])+'">'+fmt(i,ns[i])+'</b></article>';
-   f.querySelector('#pk-results').innerHTML='<section class="pk-kpi">'+kpi(16,'广告后单件利润 · RMB')+kpi(15,'广告后利润率')+kpi(38,'整批利润 · RMB')+kpi(37,'备货成本 · RMB')+kpi(23,'资金回报率（广告前）')+'</section>'+
-   '<table class="pk-break"><thead><tr><th>成本与收益</th><th>单件 · MXN</th><th>整批 · MXN</th></tr></thead><tbody>'+lines.map(([label,val],i)=>'<tr class="'+(i===8?tone(14,val):'')+'"><td>'+label+'</td><td>'+fmt(3,val)+'</td><td>'+fmt(3,val!=null&&v.qty?val*v.qty:null)+'</td></tr>').join('')+'</tbody></table>'+
-   '<section class="pk-ratios">'+[17,24,25].map(i=>'<span title="'+tips[i]+'">'+headers[i]+' <b>'+fmt(i,ns[i])+'</b></span>').join('')+'</section>';
+   const lines=[['预计售价',ns[3]],['采购成本',ns[4]],['头程费用',ns[5]],['尾程运费',ns[10]],['平台佣金',ns[7]],['税费与店铺税点',v.price?ns[8]+ns[9]:null],['退款、仓储与其他',v.price?ns[6]+ns[12]+ns[11]:null],['广告费（含 16% 税）',ns[13]*(1+v.vat/100)],['总毛利',ns[14]]];
+   const kpi=(i,title,display=fmt(i,ns[i]))=>'<article title="'+h(tips[i]||title)+'"><small>'+title+'</small><b class="'+tone(i,ns[i])+'">'+display+'</b></article>';
+   f.querySelector('#pk-results').innerHTML='<table class="pk-break"><thead><tr><th>成本与收益</th><th>单件 · MXN</th><th>整批 · MXN</th></tr></thead><tbody>'+lines.map(([label,val],i)=>'<tr class="'+(i===8?tone(14,val):'')+'"><td>'+label+'</td><td>'+fmt(3,val)+'</td><td>'+fmt(3,val!=null&&v.qty?val*v.qty:null)+'</td></tr>').join('')+'</tbody></table>'+
+   '<section class="pk-ratios">'+[17,24,25].map(i=>'<span>'+headers[i]+' <b>'+fmt(i,ns[i])+'</b><i tabindex="0" aria-label="计算口径">!<small role="tooltip">'+h(tips[i].replace('目标广告后利润率',v.goal+'%').replace('(1 + 广告费税率)','1.16'))+'</small></i></span>').join('')+'</section>'+
+   '<section class="pk-kpi">'+kpi(16,'单件毛利 · RMB')+kpi(15,'毛利率')+kpi(38,'总毛利 · RMB')+kpi(37,'备货成本 · RMB')+kpi(23,'资金回报率')+kpi(28,'回本周期 · 月',ns[14]!=null&&ns[14]<=0&&v.monthly&&v.qty?'无法回本':fmt(28,ns[28]))+'</section>';
    const wrap=calcPage.querySelector('#pk-details'),x=wrap.firstChild?.scrollLeft||0;
    wrap.innerHTML=table([{v,photo}],false);wrap.firstChild.scrollLeft=x;
    msg.textContent=ns[14]==null?'请补全售价、采购、头程或箱规及汇率。':'未保存的内容在离开页面后清空。';

@@ -32,7 +32,7 @@
 
   const adTitles = {
     'ad-dashboard': '店铺指标',
-    'ad-profit': '每日盈利表',
+    'ad-profit': '盈利表',
     'ad-detail': '单品广告诊断',
   };
 
@@ -53,7 +53,7 @@
 
   const embeddedViews = {
     products: '产品表',
-    'store-overview': '店铺看板',
+    'store-overview': '经营看板',
     'store-orders': '订单明细',
   };
 
@@ -150,6 +150,7 @@
     searchBox.hidden=!['dashboard','tracking','costs','providers','alerts','freight','ml-orders','dispatch','warehouse'].includes(viewId);
     window.pickView(viewId);
     state.currentView = viewId;
+    for(const id of ['profit-currency','profit-recalc'])document.getElementById(id).hidden=viewId!=='ad-profit';
     const route = new URL(location.href);
     route.searchParams.set('view', viewId);
     route.searchParams.delete('createdShipment');
@@ -287,11 +288,11 @@
       // 1. 动态加载广告CSS
       const cssLink = document.createElement('link');
       cssLink.rel = 'stylesheet';
-      cssLink.href = './ad-system.css?v=fx101';
+      cssLink.href = './ad-system.css?v=release120';
       document.head.appendChild(cssLink);
 
       // 2. 动态加载广告JS（做 $ 函数隔离）
-      const resp = await fetch('./erp-ads.js?v=live104', { cache: 'no-store' });
+      const resp = await fetch('./erp-ads.js?v=release120', { cache: 'no-store' });
       if (!resp.ok) throw new Error('加载广告JS失败');
       let code = await resp.text();
 
@@ -392,7 +393,7 @@
     refreshBtn.parentNode.replaceChild(newBtn, refreshBtn);
 
     newBtn.addEventListener('click', () => {
-      if (state.currentModule === 'store' && window.erpStore) {
+      if (state.currentView === 'listing') { window.listing.render(); } else if (state.currentModule === 'store' && window.erpStore) {
         window.erpStore.refresh();
       } else if (state.currentModule === 'products') {
         window.dispatchEvent(new Event('erp-refresh-products'));
@@ -506,7 +507,7 @@
       return true;
     };
     const query = new URLSearchParams(location.search);
-    const view = query.get('view');
+    const view = query.get('view') || 'store-overview';
     if (!window.erpOpenShipment(query.get('createdShipment'), true) &&
         !window.erpOpenShipment(query.get('shipment')) &&
         (Object.hasOwn(embeddedViews, view) || Object.hasOwn(logisticsTitles, view) || view === 'ad-detail' || view === 'ad-profit')) {

@@ -1,4 +1,5 @@
 """Private product selection databases, separate from ERP static assets."""
+from daily_clock import collect
 import hashlib
 import hmac
 import json
@@ -32,11 +33,11 @@ def headers(response):
 
 def validate(row):
     v, photo = row.get("v"), row.get("photo", "")
-    if not isinstance(v, dict) or set(v) != FIELDS | {"name"}:
+    if not isinstance(v, dict) or not (FIELDS | {"name"} <= set(v) <= FIELDS | {"name", "monthly", "adPct"}):
         abort(400)
     if not isinstance(v["name"], str) or not 0 < len(v["name"].strip()) <= 120:
         abort(400)
-    for k in FIELDS:
+    for k in set(v) - {"name"}:
         x = v[k]
         if x is None and k not in ("price", "cny", "usd", "buy"):
             continue
@@ -69,6 +70,20 @@ def pool():
     if not isinstance(data, dict):
         abort(400)
     op, row = data.get("op"), data.get("row")
+    if op == "clock":
+        rows = data.get("rows")
+        if env != "live":
+            abort(403)
+        if not isinstance(rows, list) or len(rows) > 10000:
+            abort(400)
+        for pair in rows:
+            if (not isinstance(pair, list) or len(pair) != 2 or not isinstance(pair[0], str)
+                    or not 0 < len(pair[0]) <= 256 or type(pair[1]) not in (int, float)
+                    or not -1e14 <= pair[1] <= 1e14):
+                abort(400)
+        if len(set(pair[0] for pair in rows)) != len(rows):
+            abort(400)
+        return jsonify(collect(rows))
     with closing(sqlite3.connect(ROOT / (env + ".sqlite3"))) as db, db:
         db.execute("CREATE TABLE IF NOT EXISTS pool(id TEXT PRIMARY KEY, rev INTEGER NOT NULL, updated INTEGER NOT NULL, payload TEXT NOT NULL)")
         if op == "getAll":

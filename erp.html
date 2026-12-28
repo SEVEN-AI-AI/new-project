@@ -1,17 +1,31 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><script src="./shop-directory.js?v=live104"></script><link rel="stylesheet" href="./dialog-standard.css?v=live104">
+<head><script src="./shop-directory.js?v=release120"></script><link rel="stylesheet" href="./dialog-standard.css?v=release120">
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>美客多ERP系统 V1.0</title>
-  <link rel="stylesheet" href="./styles.css?v=live104" />
-  <link rel="stylesheet" href="./erp.css?v=nav109" />
+  <link rel="stylesheet" href="./styles.css?v=release120" />
+  <link rel="stylesheet" href="./erp.css?v=release120" />
   <link rel="stylesheet" href="./responsive.css" />
-  <script src="./erp-data.js?v=live104"></script>
-<link rel="stylesheet" href="./logistics-flow.css?v=live104">
-<link rel="stylesheet" href="./profit.css?v=roi108">
-  <link rel="stylesheet" href="./ui.css?v=live104">
-<script src="./v1-storage.js"></script></head>
+  <script src="./erp-data.js?v=release120"></script>
+<link rel="stylesheet" href="./logistics-flow.css?v=release120">
+<link rel="stylesheet" href="./profit.css?v=release120">
+  <link rel="stylesheet" href="./ui.css?v=release120">
+<style>
+.erp-switch{display:inline-flex;gap:3px;padding:3px;background:#edf3fc;border-radius:9px;align-items:center}
+.erp-switch button{font:inherit;white-space:nowrap;padding:7px 14px;border:none;border-radius:7px;color:#365279;background:transparent;cursor:pointer}
+.erp-switch button[aria-pressed=true]{background:white;color:#215ce5;box-shadow:0 1px 4px #18376920;font-weight:600}
+#ad-records-table.by-sku tr>:first-child:not([colspan]),#ad-records-table.by-sku tr>:is(:nth-child(15),:nth-child(16),:nth-child(17)){display:none}
+</style><style>
+#ad-filters #profit-currency[hidden],#ad-filters #profit-recalc[hidden],#ad-filters input[hidden]{display:none!important}
+#ad-filters:has(#profit-currency:not([hidden])),#adr-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#ad-filters #profit-currency{width:136px;min-width:128px}
+#ad-filters #profit-recalc{display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;min-width:94px;width:auto;height:38px;margin:0;padding:0 14px;border:1px solid #ccdcfa;border-radius:7px;background:#fff;color:#225dd6;font-size:14px;cursor:pointer}
+#ad-filters #profit-recalc:hover{background:#eef5ff}
+#adr-toolbar #adr-mode{flex:none;margin:0}
+#profit-clock,#profit-feedback{font-size:12px;color:#647899;margin:5px 0;line-height:1.6}
+#profit-feedback{display:block;margin-bottom:12px}
+</style><script src="./v1-storage.js"></script></head>
 <body>
 
   <div class="shell">
@@ -30,7 +44,7 @@
           <span class="header-time" id="header-time-mexico"></span>
           <span class="header-time" id="header-time-us"></span>
         </div>
-        <div class="avatar" id="header-avatar">E</div>
+        <button class="ghost-btn" id="refresh-data" title="刷新数据">&#x21bb; 刷新数据</button><div class="avatar" id="header-avatar">E</div>
       </div>
     </header>
 
@@ -38,28 +52,41 @@
       <!-- 统一侧边栏 -->
       <aside class="sidebar">
         <nav class="nav">
-          <div class="nav-group" data-group="products">
+          <div class="nav-group" data-group="business">
+            <p class="nav-section-title">经营</p>
+            <button class="nav-btn" type="button" data-view="store-overview"><span class="nav-icon" aria-hidden="true">&#9684;</span> 经营看板</button>
+            <button class="nav-btn" type="button" data-view="profit"><span class="nav-icon" style="color:#168565">↗</span> 利润表</button>
+          <button class="nav-btn ad-nav-btn" data-view="ad-profit">
+                <span class="nav-icon" aria-hidden="true">&#9636;</span> 盈利表
+              </button></div>
+<div class="nav-group" data-group="products">
             <p class="nav-section-title">基础数据</p>
             <button class="nav-btn product-nav-link" type="button" data-view="products"><span class="nav-icon" aria-hidden="true">&#9638;</span> 产品表</button>
             <button class="nav-btn" type="button" data-view="listing"><span class="nav-icon" style="color:#0d9488">⇄</span> LISTING 配对表</button>
           </div>
-          <div class="nav-group" data-group="selection">
+<div class="nav-group" data-group="selection">
             <p class="nav-section-title">选品</p>
             <button class="nav-btn" type="button" data-view="pick-calc"><span class="nav-icon" style="color:#326ae3">▦</span> 利润计算</button>
             <button class="nav-btn" type="button" data-view="pick-pool"><span class="nav-icon" style="color:#00836a">☆</span> 选品池</button>
           </div>
-          <div class="nav-group" data-group="business">
-            <p class="nav-section-title">经营</p>
-            <button class="nav-btn" type="button" data-view="profit"><span class="nav-icon" style="color:#168565">↗</span> 利润表</button>
-          </div>
-          <div class="nav-group" data-group="store">
-            <p class="nav-section-title">店铺</p><button class="nav-btn" data-view="shop-admin"><span class="nav-icon">▤</span> 店铺管理</button>
-            <button class="nav-btn" type="button" data-view="store-overview"><span class="nav-icon" aria-hidden="true">&#9684;</span> 店铺看板</button>
-            <p class=nav-section-title>订单</p>
+<div class="nav-group" data-group="orders"><p class="nav-section-title">订单</p>
             <button class="nav-btn" type="button" data-view="store-orders"><span class="nav-icon" aria-hidden="true">&#8801;</span> 订单明细</button>
           </div>
-          <div class="nav-group" data-group="logistics">
-            <p class="nav-section-title">物流管理</p>
+<div class="nav-group" data-group="ads">
+            <p class="nav-section-title">广告</p>
+              <button class="nav-btn ad-nav-btn" data-view="ad-dashboard">
+                <span class="nav-icon" aria-hidden="true">&#9641;</span> 店铺指标
+              </button>
+              
+              <button class="nav-btn ad-nav-btn" data-view="ad-detail">
+                <span class="nav-icon" aria-hidden="true">&#8981;</span> &#21333;&#21697;&#24191;&#21578;&#35786;&#26029;
+              </button>
+
+
+
+          </div>
+<div class="nav-group" data-group="logistics">
+            <p class="nav-section-title">物流</p>
               <button class="nav-btn active" data-view="dashboard">
                 <span class="nav-icon" aria-hidden="true">&#8962;</span> 全链路总览
               </button>
@@ -82,29 +109,22 @@
                 <span class="nav-icon" aria-hidden="true">&#9888;</span> 延误预警
               </button>
           </div>
-          <div class="nav-group" data-group="warehouse">
+<div class="nav-group" data-group="warehouse">
             <p class="nav-section-title">库存</p>
               <button class="nav-btn" data-view="warehouse"><span class="nav-icon" style="color:#a15bbb">◫</span> 海外仓库存</button>
           </div>
-          <div class="nav-group" data-group="ads">
-            <p class="nav-section-title">广告管理</p>
-              <button class="nav-btn ad-nav-btn" data-view="ad-dashboard">
-                <span class="nav-icon" aria-hidden="true">&#9641;</span> 店铺指标
-              </button>
-              <button class="nav-btn ad-nav-btn" data-view="ad-profit">
-                <span class="nav-icon" aria-hidden="true">&#9636;</span> &#27599;&#26085;&#30408;&#21033;&#34920;
-              </button>
-              <button class="nav-btn ad-nav-btn" data-view="ad-detail">
-                <span class="nav-icon" aria-hidden="true">&#8981;</span> &#21333;&#21697;&#24191;&#21578;&#35786;&#26029;
-              </button>
+<div class="nav-group" data-group="store">
+            <p class="nav-section-title">店铺</p><button class="nav-btn" data-view="shop-admin"><span class="nav-icon">▤</span> 店铺管理</button>
 
-
-
-          </div>
+            </div>
+          
+          
+          
+          
+          
+          
         </nav>
-        <div class="sidebar-footer">
-          <button class="refresh-btn" id="refresh-data" title="刷新数据">&#x21bb; 刷新数据</button>
-        </div>
+
       </aside>
 
       <!-- 主内容区 -->
@@ -153,6 +173,8 @@
               <select id="filter-month" aria-label="按月份">
                 <option value="">全部月份</option>
               </select>
+              <select id="profit-currency" aria-label="显示币种" hidden><option value="RMB">人民币 (RMB)</option><option value="USD">美元 (USD)</option><option value="MXN">比索 (MXN)</option></select>
+              <button type="button" class="ghost-btn" id="profit-recalc" hidden>重新计算</button>
             </div>
           </div>
         </header>
@@ -322,14 +344,14 @@
             </section>
           </section>
 
-          <!-- 视图2：每日盈利表 -->
+          <!-- 视图2：盈利表 -->
           <section id="ad-profit" class="view">
             <button class="ghost-btn listing-warning" hidden type="button"></button>
-            <div class="kpi-grid compact" id="profit-kpis"></div>
+            <button type="button" class="ghost-btn" id="clock-auth">连接定时采集</button><p id="profit-clock">北京时间 14:00 采集 · 请先在跨境1店保存定价</p><small id="profit-feedback" role="status"></small><div class="kpi-grid compact" id="profit-kpis"></div>
             <div class="split profit-visuals">
               <section class="panel">
                 <div class="panel-head profit-trend-head">
-                  <div><h3>盈亏趋势</h3><span id="profit-chart-note">&#x6309;SKU&#x6C47;&#x603B;&#x5C55;&#x793A;&#x4ECA;&#x65E5;&#x76C8;&#x4E8F;(US)</span></div>
+                  <div><h3>盈亏趋势</h3><span id="profit-chart-note">&#x6309;SKU&#x6C47;&#x603B;&#x5C55;&#x793A;&#x4ECA;&#x65E5;&#x76C8;&#x4E8F;(人民币)</span></div>
                   <div class="segmented-toggle" id="profit-chart-toggle" aria-label="profit chart mode">
                     <button type="button" data-mode="summary" class="active">&#x6C47;&#x603B;</button>
                     <button type="button" data-mode="detail">&#x660E;&#x7EC6;</button>
@@ -338,12 +360,12 @@
                 <div id="profit-chart" class="chart-area trend-chart"></div>
               </section>
               <section class="panel">
-                <div class="panel-head"><h3>TOP10&#x76C8;&#x5229;SKU</h3><span>&#x6309;&#x76C8;&#x5229;&#x91D1;&#x989D;&#x6392;&#x5E8F;(US)</span></div>
+                <div class="panel-head"><h3>TOP10&#x76C8;&#x5229;SKU</h3><span>&#x6309;&#x76C8;&#x5229;&#x91D1;&#x989D;&#x6392;&#x5E8F;（<b id="profit-top-unit">人民币</b>）</span></div>
                 <div id="profit-top-chart" class="chart-area trend-chart"></div>
               </section>
             </div>
             <section class="panel full-width">
-              <div class="panel-head"><h3>&#x6BCF;&#x65E5;&#x76C8;&#x5229;&#x660E;&#x7EC6;</h3><span>金额单位 USD · 已付款订单去重 · 总利润 = 单品毛利润 × 实售件数 · 盈亏 = 总利润 − 广告花费</span></div>
+              <div class="panel-head"><h3>&#x6BCF;&#x65E5;&#x76C8;&#x5229;&#x660E;&#x7EC6;</h3><span>金额单位 <b id="profit-unit">人民币（RMB）</b> · 已付款订单去重 · 总利润 = 单品毛利润 × 去重订单量 · 盈亏 = 总利润 − 广告花费</span></div>
               <div class="table-wrap detail-table-wrap">
                 <table id="profit-table"></table>
               </div>
@@ -355,9 +377,10 @@
             <button class="ghost-btn listing-warning" hidden type="button"></button>
             <div class="kpi-grid compact" id="ad-detail-kpis"></div>
             <section class="panel full-width">
-              <div class="panel-head"><h3>单品广告明细</h3><span>金额单位 USD · 点击表头可排序</span></div>
+              <div class="panel-head"><h3 id="adr-title">单品广告明细</h3><span>金额单位 USD · 点击表头可排序</span></div>
               <div id="ad-context" class="ad-context"></div>
               <div class="detail-toolbar" id="adr-toolbar">
+                <select id="adr-status" aria-label="广告状态"><option value="active">启用</option><option value="paused">暂停（含 hold）</option><option value="idle">闲置（idle）</option><option value="">全部状态</option></select>
                 <select id="adr-filter-store" aria-label="店铺筛选">
                   <option value="">全部店铺</option>
                 </select>
@@ -365,7 +388,7 @@
                   <option value="">全部SKU</option>
                 </select>
                 <small>墨西哥城时间</small><input id="adr-filter-start" type="date" aria-label="开始日期" />
-                <input id="adr-filter-end" type="date" aria-label="结束日期" />
+                <input id="adr-filter-end" type="date" aria-label="结束日期" /><div class="erp-switch" id="adr-mode" role="group" aria-label="广告视图"><button aria-pressed="true" data-mode="detail">明细</button><button aria-pressed="false" data-mode="summary">汇总</button></div>
                 <button class="ghost-btn" id="adr-reset-filter" type="button">重置</button>
                 <span id="adr-record-count" style="color:var(--muted);margin-left:auto;font-size:13px"></span>
               </div>
@@ -422,14 +445,14 @@
   <div id="toast" class="toast hidden"></div>
 
   <!-- 物流系统JS（不修改）-->
-  <script src="./shipment-data.js?v=live104"></script>
-  <script src="./app.js?v=nav109"></script>
+  <script src="./shipment-data.js?v=release120"></script>
+  <script src="./app.js?v=release120"></script>
   <!-- 统一适配层 -->
-  <script src="./logistics-flow.js?v=live104"></script>
-  <script src="./profit.js?v=roi108"></script>
-  <script src="./ad-journal.js?v=live104"></script>
-  <script src="./listing.js?v=live104"></script>
-  <script src="./erp.js?v=nav109"></script>
+  <script src="./logistics-flow.js?v=release120"></script>
+  <script src="./profit.js?v=release120"></script>
+  <script src="./ad-journal.js?v=release120"></script>
+  <script src="./listing.js?v=release120"></script>
+  <script src="./erp.js?v=release120"></script>
   <!-- 单品广告诊断（ad_records）独立渲染 -->
   <script>
   (function() {
@@ -438,6 +461,7 @@
     var tbody = document.getElementById('ad-records-tbody');
     var kpiBox = document.getElementById('ad-detail-kpis');
     var countEl = document.getElementById('adr-record-count');
+    var adStatus=document.getElementById('adr-status');
     var fStore = document.getElementById('adr-filter-store');
     var fSku = document.getElementById('adr-filter-sku');
     var fStart = document.getElementById('adr-filter-start');
@@ -495,7 +519,31 @@
       return '结合近 7 天转化和毛利再判断预算。';
     }
 
+    let grouped=false,lastRows=[];
+    function sumBySku(rows){
+      const groups=new Map();
+      for(const row of rows){
+        const id=JSON.stringify([row.store,row.product_sku,row.paired]);
+        if(!groups.has(id))groups.set(id,{...row,date:''});
+        else{
+          const g=groups.get(id);
+          for(const k of ['impressions','clicks','spend','orders','sales','organicOrders','organicGmv','gmv'])
+            g[k]=g[k]==null||row[k]==null?null:Number(g[k])+Number(row[k]);
+        }
+      }
+      return [...groups.values()].sort((a,b)=>b.spend-a.spend);
+    }
+    document.getElementById('adr-mode').onclick=e=>{
+      if(!e.target.dataset.mode)return;
+      grouped=e.target.dataset.mode==='summary';
+      for(const b of e.currentTarget.children)b.setAttribute('aria-pressed',String(b===e.target));
+      document.getElementById('adr-title').textContent=grouped?'单品广告汇总':'单品广告明细';
+      renderTable(lastRows);
+    };
     function renderTable(records) {
+      lastRows=records;
+      document.getElementById('ad-records-table').classList.toggle('by-sku',grouped);
+      if(grouped)records=sumBySku(records);
       if(!tbody) return;
       if(countEl) countEl.textContent = records.length + ' 条记录';
       if(!records.length) {
@@ -518,18 +566,19 @@
           '<td>'+(r.orders==null?'—':fmtInt(orders))+'</td>',
           '<td title="自然 GMV $'+(r.organicGmv==null?'—':fmt(r.organicGmv))+'">'+fmt(sales)+'</td>',
           '<td>'+ratio(spend,sales)+'</td>', '<td><b>'+ratio(spend,r.gmv)+'</b></td>',
-          adJournal.cells(),
-          '<td class="ad-note">'+advice(r)+'</td>'
+          grouped?'<td></td><td></td><td></td>':adJournal.cells(),
+          '<td class="ad-note">'+advice(r).replaceAll("当日",grouped?"区间内":"当日")+'</td>'
         ];
         return '<tr>'+cells.join('')+'</tr>';
 
       }).join('');
-      records.forEach((r,i)=>adJournal.attach(tbody.rows[i],r));
+      if(!grouped)records.forEach((r,i)=>adJournal.attach(tbody.rows[i],r));
     }
 
     // 加载数据
     function loadData() {
       var params = [];
+      if(adStatus.value)params.push('status='+adStatus.value);
       if(fStore && fStore.value) params.push('store='+encodeURIComponent(fStore.value));
       if(fSku && fSku.value) params.push('sku='+encodeURIComponent(fSku.value));
       if(fStart && fStart.value) params.push('start='+fStart.value);
@@ -563,12 +612,12 @@
 
     // 筛选事件
     function bindFilters() {
-      [fStore, fSku, fStart, fEnd].forEach(function(el){
+      [adStatus,fStore, fSku, fStart, fEnd].forEach(function(el){
         if(el) el.addEventListener('change', loadData);
 
       });
       if(resetBtn) resetBtn.addEventListener('click', function(){
-        if(fStore) fStore.value='';
+        adStatus.value='active';if(fStore) fStore.value='';
         if(fSku) fSku.value='';
         if(fStart) fStart.value='';
         if(fEnd) fEnd.value='';
@@ -606,7 +655,7 @@
     window.loadAdRecords = function() {
       fStore.value = fSku.value = '';
       const day=new URLSearchParams(location.search).get('day')||'';
-      fStart.value=fEnd.value=day;
+      fStart.value=day||'2026-12-01';fEnd.value=day||'2026-12-24';
       loadFilters();
       loadData();
     };

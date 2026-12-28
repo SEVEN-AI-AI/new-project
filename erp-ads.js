@@ -16,8 +16,8 @@ const profitColumns = [
   if(key==='photo')return listing.photoCell(r);
   const value=r[key];
   const text=value==null?(key==='unit'?erpData.escape(r.reason||'—'):'—'):i<4?erpData.escape(value):i===4?Utils.fmtNum(value):Number(value).toFixed(2);
-  const attrs=key==='net_profit'?' style="font-weight:700;color:'+profitColor(value)+'"':
-    key==='total_profit'&&r.quantity!=null?' title="实际售出 '+r.quantity+' 件"':'';
+  const attrs=key==='unit'&&r.basis?' title="'+erpData.escape(r.basis)+'"':key==='net_profit'?' style="font-weight:700;color:'+profitColor(value)+'"':
+    key==='total_profit'&&r.quantity!=null?' title="按 '+r.orders+' 笔订单计算"':'';
   return '<td'+attrs+'>'+text+'</td>';
 }}));
 
@@ -315,7 +315,7 @@ const App = {
 
   titles: {
     'ad-dashboard': '店铺指标',
-    'ad-profit': '每日盈利表',
+    'ad-profit': '盈利表',
     'ad-detail': '单品广告诊断',
     'ad-weekly': '周报分析',
   },
@@ -359,6 +359,7 @@ const App = {
     const defaultRange = view === 'ad-dashboard' ? '7' : (view === 'ad-profit' ? 'today' : null);
     if (!defaultRange) return;
     const day=new URLSearchParams(location.search).get('day');
+    this.defaultProfitMonth=view==='ad-profit'&&!day;
     if(view==='ad-profit'&&/^\d{4}-\d{2}-\d{2}$/.test(day)){
       $('#filter-range').value=this.state.dateRangeMode='custom';
       $('#filter-start').value=$('#filter-end').value=day;
@@ -725,16 +726,29 @@ const Dashboard = {
 
 /* Daily profit table */
 const Profit = {
+  currency:'RMB',
+  get currencyName(){return {RMB:'人民币',USD:'美元',MXN:'比索'}[this.currency]},
   rows: [],
   multiSku: true,
   chartMode: 'summary',
 
   async render() {
+    const selector=$('#profit-currency');
+    selector.value=this.currency;
+    selector.onchange=()=>{this.currency=selector.value;this.render()};
+    $('#profit-unit').textContent=this.currencyName+'（'+this.currency+'）';
+    if($('#profit-top-unit'))$('#profit-top-unit').textContent=this.currencyName;
+    const button=$('#profit-recalc'),feedback=$('#profit-feedback');
+    button.onclick=async()=>{button.disabled=true;try{await this.render()}catch(e){feedback.textContent=e.message}finally{button.disabled=false}};
+    feedback.textContent='正在核对配对和每日定价…';
     await this.loadRows();
+    const missing=this.rows.filter(r=>r.quantity>0&&r.unit==null);
+    const estimated=this.rows.filter(r=>r.quantity>0&&r.basis?.includes('补算')).length;
+    feedback.textContent='已核算 '+this.rows.length+' 行 · 未配对 '+missing.filter(r=>!r.paired).length+' 行 · 待核对定价 '+missing.filter(r=>r.paired).length+' 行 · 最早定价补算 '+estimated+' 行。历史单件利润保留，按墨西哥日期更新。';
     this.bindChartToggle();
     this.renderKpis();
-    if(this.rows.some(r=>r.net_profit==null)){
-      $('#profit-chart').textContent=$('#profit-top-chart').textContent='部分订单或定价缺失，暂不绘制盈亏。';
+    if(!this.rows.length||this.rows.some(r=>r.net_profit==null)){
+      $('#profit-chart').textContent=$('#profit-top-chart').textContent=!shopDirectory.names().length?'请先在店铺管理启用跨境1店。':!this.rows.length?'当前筛选没有数据，请检查店铺和日期。':'有订单缺少 SKU 配对或单件利润。请在 LISTING 配对表关联产品，再在利润表补齐定价。下方保留已有订单和广告费。';
     }else{this.renderChart();this.renderTopChart();}
     this.renderTable();
   },
@@ -765,13 +779,20 @@ const Profit = {
     if (note) {
       const mode = $('#filter-range')?.value || App.state.dateRangeMode;
       note.textContent = this.chartMode === 'summary'
-        ? (mode === 'today' ? '按SKU汇总展示今日盈亏(US)' : '按日期汇总展示盈亏(USD)')
-        : '按日期分组展示SKU盈利明细(US)';
+        ? (mode === 'today' ? '按SKU汇总展示今日盈亏(' + this.currencyName + ')' : '按日期汇总展示盈亏(' + this.currencyName + ')')
+        : '按日期分组展示SKU盈利明细(' + this.currencyName + ')';
     }
   },
 
   async loadRows() {
-    const all=await apiGet('/profit');
+    const all=(await apiGet('/profit')).map(r=>{
+      const fx=erpFx.at(r.date)||erpFx.at(),valid=fx?.usd>0&&fx.cny>0;
+      const rate=this.currency==='USD'?1:valid?(this.currency==='MXN'?1/fx.usd:1/(fx.usd*fx.cny)):null;
+      const round=x=>Number(x.toFixed(2)),convert=x=>x==null?null:x===0?0:rate?round(x*rate):null;
+      const unit=this.currency==='RMB'?r.rmbUnit:valid&&r.rmbUnit!=null?round(r.rmbUnit*fx.cny*(this.currency==='USD'?fx.usd:1)):null,total=r.orders===0?0:unit==null||r.orders==null?null:round(unit*r.orders),spend=convert(r.ad_spend);
+      return {...r,unit,gmv:convert(r.gmv),ad_spend:spend,total_profit:total,net_profit:total==null||spend==null?null:round(total-spend),
+        basis:'利润表 · 毛利润（RMB） · '+(r.basis||'')+(valid?' · 汇率日期 '+fx.date:' · 缺汇率')};
+    });
     const select=$('#filter-sku'),chosen=select.value;
     const skus=[...new Set(all.map(r=>r.sku))].sort();
     select.replaceChildren(new Option('全部 SKU','__all__'),...skus.map(v=>new Option(v,v)));
@@ -781,6 +802,13 @@ const Profit = {
     if([...stores.options].some(o=>o.value===App.state.currentStore))stores.value=App.state.currentStore;
     else App.state.currentStore='';
     const latest=all.filter(r=>r.orders!=null).map(r=>r.date).sort().at(-1);
+    if(App.defaultProfitMonth&&latest){
+      App.defaultProfitMonth=false;
+      $('#filter-range').value=App.state.dateRangeMode='custom';
+      $('#filter-start').value=App.state.customStart=latest.slice(0,7)+'-01';
+      $('#filter-end').value=App.state.customEnd=latest;
+      App.toggleCustomDates();
+    }
     const custom=$('#filter-range').value==='today'&&latest;
     this.rows=all.filter(r=>(!stores.value||shopDirectory.same(r.store,stores.value))&&
       (select.value==='__all__'||select.value===r.sku)&&
@@ -791,21 +819,21 @@ const Profit = {
   renderKpis() {
     const qty = this.rows.some(r=>r.orders==null)?null:erpData.orderCount(this.rows);
     const complete=this.rows.every(r=>r.net_profit!=null);
-    const gross = qty!=null?Utils.sum(this.rows, 'gmv'):null;
-    const spend = Utils.sum(this.rows, 'ad_spend');
+    const gross = qty!=null&&this.rows.every(r=>r.gmv!=null)?Utils.sum(this.rows, 'gmv'):null;
+    const spend = this.rows.every(r=>r.ad_spend!=null)?Utils.sum(this.rows, 'ad_spend'):null;
     const net = complete?Utils.sum(this.rows, 'net_profit'):null;
     const kpiBox = $('#profit-kpis');
     if (!kpiBox) return;
     kpiBox.innerHTML = [
-      { icon: '&#x1F4B5;', label: '总 GMV(US)', value: Utils.fmtNum(gross, 2) },
-      { icon: '&#x1F4B0;', label: '广告费(US)', value: Utils.fmtNum(spend, 2) },
-      { icon: '&#x1F4C8;', label: '盈亏(USD)', value: Utils.fmtNum(net, 2), net },
+      { icon: '&#x1F4B5;', label: '总 GMV(' + this.currencyName + ')', value: Utils.fmtNum(gross, 2) },
+      { icon: '&#x1F4B0;', label: '广告费(' + this.currencyName + ')', value: Utils.fmtNum(spend, 2) },
+      { icon: '&#x1F4C8;', label: '盈亏(' + this.currencyName + ')', value: Utils.fmtNum(net, 2), net },
       { icon: '&#x1F6D2;', label: '总订单量', value: Utils.fmtNum(qty) },
     ].map(k => `<div class="kpi profit-kpi-card"><div class="kpi-icon">${k.icon}</div><div class="kpi-copy"><span>${k.label}</span><strong style="color:${profitColor(k.net)}" class="${k.danger ? 'danger' : ''}">${k.value}</strong></div></div>`).join('');
   },
 
   renderChart() {
-    if(this.rows.some(r=>r.net_profit==null))return;
+    if(!this.rows.length||this.rows.some(r=>r.net_profit==null))return;
     if (this.chartMode === 'summary') this.renderSummaryChart();
     else this.renderDetailChart();
   },

@@ -55,6 +55,7 @@ window.erpData = (() => {
     return count+ids.size;
   }
   async function orderBatch(){
+    
     const response=await fetch('/api/v1/orders',{cache:'no-store'});
     if(!response.ok)throw Error('订单数据加载失败');
     const batch=await response.json();
@@ -141,9 +142,17 @@ window.erpData = (() => {
     return { records,summary };
   }
 
+  const profitDb=new Promise((resolve,reject)=>{
+    const req=indexedDB.open('erp.v1.daily-profit',1);
+    req.onupgradeneeded=()=>req.result.createObjectStore('daily',{keyPath:'id'});
+    req.onsuccess=()=>resolve(req.result);
+    req.onerror=()=>reject(req.error);
+  });
   async function dailyProfit(batch,ads){
     await erpFx.update();
+    await window.syncProfitClock?.();
     const pricing=window.dailyPriceLookup(),map=await listing.orderResolver();
+    const byProduct=new Map((await listing.catalog()).map(p=>[p.sku,listing.code(p)]));
     const rows=new Map(),coverage=new Set();
     const key=r=>JSON.stringify([r.store,r.date,r.paired,r.sku]);
     const scope=r=>JSON.stringify([r.store,r.date]);
@@ -172,15 +181,36 @@ window.erpData = (() => {
       row.ad_spend+=ad.spend;
     }
     const money=n=>Math.round((n+Number.EPSILON)*100)/100;
-    return [...rows.values()].map(r=>{
+    const todayMX=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Mexico_City'}).format(new Date());
+    const db=await profitDb;
+    return new Promise((resolve,reject)=>{
+    const tx=db.transaction('daily','readwrite'),table=tx.objectStore('daily'),out=[];
+    tx.oncomplete=()=>resolve(out);
+    tx.onabort=()=>reject(tx.error||Error('每日盈利存档失败'));
+    for(const r of rows.values()){
+      const code=r.paired?byProduct.get(r.product_sku):r.sku;
+      const id=JSON.stringify([shopDirectory.identity(r.store),r.date,r.paired,code||r.sku]);
+      const request=table.get(id);
+      request.onsuccess=()=>{
+      const saved=request.result;
       const covered=coverage.has(scope(r));
       if(covered&&r.orders==null)Object.assign(r,{orders:0,gmv:0,quantity:0,orderIds:[]});
-      const price=r.paired?pricing(r.store,r.sku,r.date):{reason:'待配对'};
-      const unit=price.unit??null;
-      const total=!covered?null:r.quantity===0?0:unit==null?null:money(unit*r.quantity);
+      const price=r.paired?(code?pricing(r.store,code,r.date):{reason:'缺少产品编码'}):{reason:'待配对'};
+      const frozen=!price.locked&&r.date<todayMX&&Number.isFinite(saved?.unit);
+      const unit=frozen?saved.unit:price.unit??null;
+      const basis=frozen?saved.basis:price.basis;
+      const total=!covered?null:r.orders===0?0:unit==null?null:money(unit*r.orders);
       const spend=money(r.ad_spend);
-      return {...r,unit,reason:price.reason,total_profit:total,ad_spend:spend,
+      const rmbUnit=frozen&&Number.isFinite(saved?.rmbUnit)?saved.rmbUnit:price.rmb??null;
+      const result={...r,rmbUnit,sku:code||r.sku,unit,basis,reason:unit==null?price.reason:null,total_profit:total,ad_spend:spend,
         net_profit:total==null?null:money(total-spend)};
+      out.push(result);
+      if(covered&&r.paired&&unit!=null&&shopDirectory.same(r.store,'跨境1店')){
+        const record={rmbUnit,formula:'orders-v1',id,date:r.date,store:r.store,sku:code,unit,basis,quantity:r.quantity,orders:r.orders,gmv:r.gmv,total,spend,net:result.net_profit};
+        if(JSON.stringify(record)!==JSON.stringify(saved))table.put(record);
+      }
+      };
+    }
     });
   }
   async function get(url) {
@@ -200,7 +230,7 @@ window.erpData = (() => {
     const merged=new Map(data.ads.map(a=>[orderKey(a),a]));
     if(window.listing && (path.startsWith('/ad')||path==='/profit')){
       const diagnostics=path.startsWith('/ad-records')||path==='/profit';
-      const rows=await listing.daily({includePending:diagnostics});
+      const rows=await listing.daily({includePending:diagnostics,status:path==='/ad-records'?query.get('status'):null});
       for(const row of rows){
         const id=orderKey(row);
         // A platform SKU and a matched product SKU can have the same text.
