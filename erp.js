@@ -21,7 +21,7 @@
      标题映射
      ═══════════════════════════════════════════════════════ */
   const logisticsTitles = {'pick-calc':'利润计算','pick-pool':'选品池',listing:'LISTING 配对表', 'shop-admin':'店铺管理', profit: '利润表',
-    ...{"freight":"物流费用","ml-orders":"美客多下单","warehouse":"海外仓库存","dispatch":"送仓时间表"},
+    ...{"freight":"物流费用","ml-orders":"美客多下单","warehouse":"海外仓库存","dispatch":"FULL入仓"},
     'dashboard': '全链路经营总览',
     'create': '创建货件',
     'tracking': '物流时效追踪',
@@ -31,7 +31,7 @@
   };
 
   const adTitles = {
-    'ad-dashboard': '店铺指标',
+    'ad-dashboard': '商品指标',
     'ad-profit': '盈利表',
     'ad-detail': '单品广告诊断',
   };
@@ -288,11 +288,11 @@
       // 1. 动态加载广告CSS
       const cssLink = document.createElement('link');
       cssLink.rel = 'stylesheet';
-      cssLink.href = './ad-system.css?v=release120';
+      cssLink.href = './ad-system.css?v=release121';
       document.head.appendChild(cssLink);
 
       // 2. 动态加载广告JS（做 $ 函数隔离）
-      const resp = await fetch('./erp-ads.js?v=release120', { cache: 'no-store' });
+      const resp = await fetch('./erp-ads.js?v=release121', { cache: 'no-store' });
       if (!resp.ok) throw new Error('加载广告JS失败');
       let code = await resp.text();
 
@@ -510,7 +510,7 @@
     const view = query.get('view') || 'store-overview';
     if (!window.erpOpenShipment(query.get('createdShipment'), true) &&
         !window.erpOpenShipment(query.get('shipment')) &&
-        (Object.hasOwn(embeddedViews, view) || Object.hasOwn(logisticsTitles, view) || view === 'ad-detail' || view === 'ad-profit')) {
+        (Object.hasOwn(embeddedViews, view) || Object.hasOwn(logisticsTitles, view) || view === 'ad-dashboard' || view === 'ad-detail' || view === 'ad-profit')) {
       switchView(view);
     }
 

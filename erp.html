@@ -1,16 +1,16 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><script src="./shop-directory.js?v=release120"></script><link rel="stylesheet" href="./dialog-standard.css?v=release120">
+<head><script src="./shop-directory.js?v=release121"></script><link rel="stylesheet" href="./dialog-standard.css?v=release121">
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>美客多ERP系统 V1.0</title>
-  <link rel="stylesheet" href="./styles.css?v=release120" />
-  <link rel="stylesheet" href="./erp.css?v=release120" />
+  <link rel="stylesheet" href="./styles.css?v=release121" />
+  <link rel="stylesheet" href="./erp.css?v=release121" />
   <link rel="stylesheet" href="./responsive.css" />
-  <script src="./erp-data.js?v=release120"></script>
-<link rel="stylesheet" href="./logistics-flow.css?v=release120">
-<link rel="stylesheet" href="./profit.css?v=release120">
-  <link rel="stylesheet" href="./ui.css?v=release120">
+  <script src="./erp-data.js?v=release121"></script>
+<link rel="stylesheet" href="./logistics-flow.css?v=release121">
+<link rel="stylesheet" href="./profit.css?v=release121">
+  <link rel="stylesheet" href="./ui.css?v=release121">
 <style>
 .erp-switch{display:inline-flex;gap:3px;padding:3px;background:#edf3fc;border-radius:9px;align-items:center}
 .erp-switch button{font:inherit;white-space:nowrap;padding:7px 14px;border:none;border-radius:7px;color:#365279;background:transparent;cursor:pointer}
@@ -25,7 +25,7 @@
 #adr-toolbar #adr-mode{flex:none;margin:0}
 #profit-clock,#profit-feedback{font-size:12px;color:#647899;margin:5px 0;line-height:1.6}
 #profit-feedback{display:block;margin-bottom:12px}
-</style><script src="./v1-storage.js"></script></head>
+</style><script src="./v1-storage.js"></script><link rel="stylesheet" href="./erp-list.css?v=121"></head>
 <body>
 
   <div class="shell">
@@ -75,7 +75,7 @@
 <div class="nav-group" data-group="ads">
             <p class="nav-section-title">广告</p>
               <button class="nav-btn ad-nav-btn" data-view="ad-dashboard">
-                <span class="nav-icon" aria-hidden="true">&#9641;</span> 店铺指标
+                <span class="nav-icon" aria-hidden="true">&#9641;</span> 商品指标
               </button>
               
               <button class="nav-btn ad-nav-btn" data-view="ad-detail">
@@ -98,7 +98,7 @@
               </button>
               <button class="nav-btn" data-view="freight"><span class="nav-icon" style="color:#00866c">◉</span> 物流费用</button>
               <button class="nav-btn" data-view="ml-orders"><span class="nav-icon" style="color:#4164cb">☷</span> 美客多下单</button>
-              <button class="nav-btn" data-view="dispatch"><span class="nav-icon" style="color:#c66d24">▧</span> 送仓时间表</button>
+              <button class="nav-btn" data-view="dispatch"><span class="nav-icon" style="color:#c66d24">▧</span> FULL入仓</button>
               <button class="nav-btn" data-view="costs">
                 <span class="nav-icon" aria-hidden="true">&#165;</span> 头程费用
               </button>
@@ -326,25 +326,8 @@
         <!-- ═══ 广告模块 ═══ -->
         <div class="ad-module" id="ad-module">
           <!-- 视图1：广告总览 -->
-          <section id="ad-dashboard" class="view">
-            <div class="kpi-grid" id="dashboard-kpis"></div>
-            <div class="split">
-              <section class="panel">
-                <div class="panel-head chart-panel-head"><div class="panel-title-copy"><h3>&#x6BCF;&#x65E5;&#x82B1;&#x8D39;&#x8D8B;&#x52BF;&#xFF08;US&#xFF09;</h3><p class="panel-subtitle">&#x6309;&#x5168;&#x5C40;&#x7B5B;&#x9009;&#x6761;&#x4EF6;&#x5C55;&#x793A;&#x6BCF;&#x65E5;&#x5E7F;&#x544A;&#x82B1;&#x8D39;</p></div><div id="sku-spend-toggle" class="chart-head-actions"></div></div>
-                <div id="sku-spend-chart" class="chart-area"></div>
-              </section>
-              <section class="panel">
-                <div class="panel-head chart-panel-head"><div class="panel-title-copy"><h3>&#x6BCF;&#x65E5;&#x9500;&#x91CF;&#x8D8B;&#x52BF;</h3><p class="panel-subtitle">&#x6309;&#x5168;&#x5C40;&#x7B5B;&#x9009;&#x6761;&#x4EF6;&#x5C55;&#x793A;&#x81EA;&#x7136;+&#x5E7F;&#x544A;&#x9500;&#x91CF;</p></div></div>
-                <div id="sku-sales-chart" class="chart-area"></div>
-              </section>
-            </div>
-            <section class="panel">
-              <div class="panel-head"><h3>店铺访问量</h3><span>按当前筛选条件汇总每日访问表现</span></div>
-              <div class="table-wrap"><table id="latest-table"></table></div>
-            </section>
-          </section>
-
-          <!-- 视图2：盈利表 -->
+          <section id="ad-dashboard" class="view"></section>
+<!-- 视图2：盈利表 -->
           <section id="ad-profit" class="view">
             <button class="ghost-btn listing-warning" hidden type="button"></button>
             <button type="button" class="ghost-btn" id="clock-auth">连接定时采集</button><p id="profit-clock">北京时间 14:00 采集 · 请先在跨境1店保存定价</p><small id="profit-feedback" role="status"></small><div class="kpi-grid compact" id="profit-kpis"></div>
@@ -445,14 +428,15 @@
   <div id="toast" class="toast hidden"></div>
 
   <!-- 物流系统JS（不修改）-->
-  <script src="./shipment-data.js?v=release120"></script>
-  <script src="./app.js?v=release120"></script>
+  <script src="./shipment-data.js?v=release121"></script>
+  <script src="./app.js?v=release121"></script>
   <!-- 统一适配层 -->
-  <script src="./logistics-flow.js?v=release120"></script>
-  <script src="./profit.js?v=release120"></script>
-  <script src="./ad-journal.js?v=release120"></script>
-  <script src="./listing.js?v=release120"></script>
-  <script src="./erp.js?v=release120"></script>
+  <script src="./logistics-flow.js?v=release121"></script>
+  <script src="./selection-ui.js?v=121"></script>
+  <script src="./profit.js?v=release121"></script>
+  <script src="./ad-journal.js?v=release121"></script>
+  <script src="./listing.js?v=release121"></script>
+  <script src="./erp.js?v=release121"></script>
   <!-- 单品广告诊断（ad_records）独立渲染 -->
   <script>
   (function() {
@@ -655,7 +639,7 @@
     window.loadAdRecords = function() {
       fStore.value = fSku.value = '';
       const day=new URLSearchParams(location.search).get('day')||'';
-      fStart.value=day||'2026-12-01';fEnd.value=day||'2026-12-24';
+      const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Mexico_City'}).format(new Date());fStart.value=day||today.slice(0,8)+'01';fEnd.value=day||today;
       loadFilters();
       loadData();
     };

@@ -70,6 +70,27 @@ def pool():
     if not isinstance(data, dict):
         abort(400)
     op, row = data.get("op"), data.get("row")
+    if op == "research":
+        import os, subprocess, fcntl
+        if env != "live":
+            abort(403)
+        action, body = data.get("action"), data.get("body")
+        if action == "status":
+            return jsonify(configured=bool(os.getenv("DAMAI_API_KEY")))
+        if action not in ("list","batch","market") or not isinstance(body,dict) or body.get("demo"):
+            abort(400)
+        try:
+            with (ROOT / "live-research.lock").open("a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                result = subprocess.run(["node", str(Path(__file__).with_name("research.cjs")), str(ROOT / "live-research.sqlite")],
+                    input=json.dumps({"action":action,"body":body}),text=True, capture_output=True, timeout=180,check=True)
+                response=json.loads(result.stdout)
+                return jsonify(response["data"]),response["code"]
+        except BlockingIOError:
+            return jsonify(error="已有选品操作正在进行"),409
+        except (OSError,subprocess.SubprocessError,ValueError):
+            return jsonify(error="选品服务不可用"),503
+
     if op == "clock":
         rows = data.get("rows")
         if env != "live":
@@ -108,3 +129,49 @@ def pool():
         if cur.rowcount != 1:
             abort(409)
         return jsonify(ok=True, rev=rev + 1)
+
+
+@selection.route("/api/v1/item-visits")
+def live_product_visits():
+    """Read live seller visits only from an operator-configured HTTPS integration."""
+    import os
+    import datetime
+    import urllib.parse
+    import http.client
+    if request.remote_addr != "127.0.0.1" or request.headers.get("Sec-Fetch-Site") != "same-origin":
+        abort(403)
+    try:
+        start, end = [datetime.date.fromisoformat(request.args.get(k, "")) for k in ("start", "end")]
+    except ValueError:
+        abort(400)
+    if not 0 <= (end - start).days <= 92:
+        abort(400)
+    url = urllib.parse.urlsplit(os.getenv("ERP_MLM_VISITS_URL", ""))
+    if url.scheme != "https" or not url.hostname or url.username or url.query:
+        return jsonify(error="Visits provider not configured"), 503
+    query = urllib.parse.urlencode({"start":start, "end":end})
+    headers = {"Accept":"application/json"}
+    token = os.getenv("ERP_MLM_VISITS_TOKEN")
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    client = http.client.HTTPSConnection(url.hostname, url.port, timeout=12)
+    try:
+        client.request("GET", (url.path or "/") + "?" + query, headers=headers)
+        res = client.getresponse()
+        if res.status != 200:
+            abort(502)
+        items = json.loads(res.read(2000000))
+        if not isinstance(items,list):
+            abort(502)
+        result = []
+        for item in items:
+            if not isinstance(item,dict):
+                continue
+            code, count = item.get("item_id", item.get("id")), item.get("total_visits", item.get("v"))
+            if isinstance(code,str) and re.fullmatch(r"MLM[0-9]+", code) and type(count) is int and count >= 0:
+                result.append({"id":code,"v":count})
+        return jsonify(result)
+    except (ValueError, OSError, http.client.HTTPException):
+        abort(502)
+    finally:
+        client.close()

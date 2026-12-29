@@ -887,7 +887,7 @@ function parse(x,sheet,date1904){
   }catch(e){errors.push('第 '+(range.s.r+index+2)+' 行：'+e.message)}
  });
  const tickets=[...groups.values()];
- for(const r of tickets){
+ for(const r of tickets){if(r.fee==null&&r.quotedCbmRate!=null&&(r.billedVolume||r.volume)>0)r.fee=Math.round(((r.billedVolume||r.volume)*r.quotedCbmRate+1e-9)*100)/100;
   if(r.paidDate&&r.fee==null)errors.push(r.trackingNo+' 已填付款日期，请补充费用');
   if(r.pieces&&r.declarationItems.some(i=>!i.cartons))errors.push(r.trackingNo+' 箱数不完整，请全部填写或全部留空');
   const ds=[r.orderDate,r.warehouseDate,r.departureDate,r.portArrivalDate,r.truckDate,r.overseasArrivalDate].filter(Boolean);

@@ -474,6 +474,16 @@ window.showProfit=()=>{
  window.pickView=id=>{
   revision++;calcPage.replaceChildren();pool.replaceChildren();photo='';
   if(id==='pick-calc')form();
-  if(id==='pick-pool')list();
+  if(id==='pick-pool'){
+ const saved=()=>{pool.replaceChildren();list()}
+ async function call(op,body){
+  if(!access)access=await unlock()
+  const result=await fetch('/api/v1/selection',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+access},body:JSON.stringify({op:'research',action:op,body}),redirect:'error',cache:'no-store'})
+  if(result.status===401){access='';throw Error('正式版访问码不正确')}
+  if(result.status===503)throw Error('请检查正式版选品服务配置')
+  return result
+ }
+ openSelection(pool,saved,call)
+}
  };
 })();

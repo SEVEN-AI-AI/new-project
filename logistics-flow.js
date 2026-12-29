@@ -340,7 +340,7 @@
   let reconciliation=null;
   function review(){
     open("历史表核对",note("依次选择原版 Excel。仅在当前浏览器解析，核对通过的货件可单独导入，不会自动入库。")+
-      ["物流费用","美客多下单","送仓时间表"].map((t,i)=>field(t,"sheet"+i,"","file",'accept=".xlsx"')).join("")+btn("核对三表","parse","","main"));
+      ["物流费用","美客多下单","FULL入仓"].map((t,i)=>field(t,"sheet"+i,"","file",'accept=".xlsx"')).join("")+btn("核对三表","parse","","main"));
   }
   async function parse(){
     const files=[...dlg.querySelectorAll('[type=file]')].map(x=>x.files[0]),msg=dlg.querySelector('[role=alert]');

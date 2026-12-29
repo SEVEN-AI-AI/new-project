@@ -314,7 +314,7 @@ const App = {
   },
 
   titles: {
-    'ad-dashboard': '店铺指标',
+    'ad-dashboard': '商品指标',
     'ad-profit': '盈利表',
     'ad-detail': '单品广告诊断',
     'ad-weekly': '周报分析',
@@ -543,7 +543,7 @@ const App = {
     const view = this.state.currentView;
     const month = $('#filter-month')?.value || this.state.currentMonth;
     switch (view) {
-      case 'ad-dashboard': Dashboard.render(null, month); break;
+      case 'ad-dashboard': itemMetrics(month); break;
       case 'ad-profit': Profit.render(); break;
       case 'ad-detail': window.loadAdRecords(); break;
       case 'ad-weekly': Weekly.render(); break;
@@ -1136,3 +1136,77 @@ const Weekly = {
    启动
    ═══════════════════════════════════════════════════════ */
 document.addEventListener('DOMContentLoaded', () => App.init());
+
+async function itemMetrics(month){
+const root=document.querySelector('#ad-dashboard')
+const {start,end}=App.getDateBounds(month)
+const shop=document.querySelector('#filter-store')?.value||App.state.currentStore
+if(!shopDirectory.active('跨境1店')||(shop&&!shopDirectory.same(shop,'跨境1店'))){root.textContent='当前仅接入跨境1店';return}
+const a=start,b=end
+if(!a||!b||a>b){root.textContent='请选择日期范围';return}
+root.innerHTML='<section class="panel"><div class="metrics-head"><strong>商品指标</strong><span></span><input placeholder="搜索 SKU、商品 ID 或名称"><button class="ghost-btn">刷新访问量</button></div><div style="padding:0 18px 14px;color:#617087"></div><div class="table-wrap"><table><thead><tr><th>商品 / SKU</th><th>访问量</th><th>支付订单</th><th>转化率</th><th>销量</th><th>销售额 USD</th></tr></thead><tbody></tbody></table></div></section>'
+const head=root.querySelector('.metrics-head'),note=head.nextElementSibling,input=head.querySelector('input'),btn=head.querySelector('button'),body=root.querySelector('tbody')
+head.querySelector('span').textContent='跨境1店 · '+a+' 至 '+b
+const sel=App.getSelectedSkus()
+let rows=[]
+function draw(){
+body.replaceChildren()
+for(const r of rows){
+if(sel.length&&sel.length<App.state.skus.length&&!sel.includes(r.code)&&!sel.includes(r.id))continue
+if(![r.code,r.id,r.title].join(' ').toLowerCase().includes(input.value.trim().toLowerCase()))continue
+const tr=body.insertRow(),name=tr.insertCell()
+name.textContent=(r.code||'未配对')+' · '+r.id
+name.appendChild(document.createElement('small')).textContent=name.title=r.title||''
+for(const x of [r.v??'—',r.orders,r.v?(100*r.orders/r.v).toFixed(2)+'%':'—',r.units,(r.cents/100).toFixed(2)])tr.insertCell().textContent=x
+}
+if(!body.rows.length)body.insertRow().insertCell().textContent='没有匹配商品'
+}
+input.oninput=draw
+async function loadVisits(full){
+btn.disabled=true
+note.textContent='正在获取商品访问量…'
+try{
+rows=await productStats(a,b,full)
+draw()
+note.textContent='转化率 = 商品去重支付订单 ÷ 访问量。'+(rows.some(r=>r.v===null)?'部分访问量未获取，显示为 — 。请检查正式版访问接口配置。':'')
+}catch{note.textContent='商品指标读取失败，请重试。'}finally{btn.disabled=false}}
+btn.onclick=()=>loadVisits(true)
+await loadVisits(false)
+if(head.isConnected)await loadVisits(true)
+}
+
+async function productStats(start,end,load){
+ const [orders,response]=await Promise.all([erpData.orderBatch(),fetch('/api/v1/ads',{cache:'no-store'})])
+ if(!response.ok)throw Error()
+ const rows=new Map(),pairs=new Map()
+ function row(id,code,title){
+   if(!rows.has(id))rows.set(id,{id,code,title,orders:new Set(),units:0,cents:0,v:null})
+   return rows.get(id)
+ }
+ for(const b of await response.json()){
+   if(b.store!=='跨境1店'||b.date<start||b.date>end)continue
+   for(const ad of b.ads||[]){
+     const code=ad.platformSku
+     row(ad.item_id,code,ad.title)
+     if(code){if(!pairs.has(code))pairs.set(code,new Set());pairs.get(code).add(ad.item_id)}
+   }
+ }
+ for(const b of orders){
+   if(b.date<start||b.date>end)continue
+   for(const o of b.paid){
+     const match=pairs.get(o.sku)
+     const id=o.item_id||o.item||(match?.size===1?[...match][0]:o.sku)
+     const r=row(id,o.sku,o.product_name)
+     r.orders.add(o.orderId);r.units+=o.quantity;r.cents+=o.cents
+   }
+ }
+ const result=[...rows.values()].map(r=>({...r,orders:r.orders.size})).sort((a,b)=>b.orders-a.orders)
+ if(load)try{
+   const response=await fetch('/api/v1/item-visits?'+new URLSearchParams({start,end}),{cache:'no-store'})
+   if(response.ok)for(const v of await response.json()){
+     const r=result.find(x=>x.id===v.id)
+     if(r&&Number.isSafeInteger(v.v)&&v.v>=0)r.v=v.v
+   }
+ }catch{}
+ return result
+}
