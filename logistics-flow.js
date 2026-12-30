@@ -86,7 +86,19 @@
     if(next.masterId&&rawShipments().some(r=>r.id!==next.id&&r.masterId===next.masterId&&r.provider!==next.provider)){
       alert("同一个总 Shipment ID 只能关联同一货代。");return false;
     }
-    if(prev&&locked(next.id)&&["store","provider","orderDate","quantity"].some(k=>String(next[k]??"")!==String(prev[k]??""))){
+
+    if(version!==localStorage.getItem(key)){alert("货件已更新，请刷新后再编辑");return false}
+    const lines=db.lines.filter(l=>l.ticket===next.id),items=next.declarationItems||[],before=prev?.declarationItems||[]
+    const shape=xs=>JSON.stringify(xs.map(x=>[x.sku,+x.quantity,x.cartons,x.unitsPerCarton]))
+    const kept=new Set(items.map(x=>x.editIndex))
+    for(const x of items){x.flowLine=lines[x.editIndex]?.id;delete x.editIndex}
+    if(lines.length&&shape(items)!==shape(before)){
+     if(lines.length!==before.length||lines.some((l,i)=>l.sku!==before[i].sku||+l.qty!==+before[i].quantity||l.receipts.length||events(l).length||(!kept.has(i)&&(l.price!=null||l.ship)))||db.payments[next.id]){
+      alert("该货件已入库、排期、拆分或付款，请先核对关联记录再修改 SKU 或数量。");return false
+     }
+     next.reviseLines=uid()
+    }
+    if(prev&&locked(next.id)&&["store","provider","orderDate",...(next.reviseLines&&shape(items)!==shape(before)?[]:["quantity"])].some(k=>String(next[k]??"")!==String(prev[k]??""))){
       alert("已下推或已付款，不可修改店铺、货代、下单日和数量。");return false;
     }
     if(db.payments[next.id]&&enrich(next).costTotal!==db.payments[next.id].amount){alert("请先撤销付款标记，再改金额。");return false}
@@ -164,8 +176,18 @@
     let changed=false;
     for(const r of records){
       const items=r.declarationItems||[];
+
+      const linked=db.lines.filter(l=>l.ticket===r.id)
+      if(r.reviseLines&&linked.length&&linked.some(l=>l.revision!==r.reviseLines)&&linked.every(l=>!l.receipts.length&&!events(l).length)){
+       const renewed=items.map(x=>{
+        const prev=linked.find(l=>l.id===x.flowLine)
+        const line=prev||newLine({...linked[0],id:uid(),price:null,ship:x.platformShipmentNo||""})
+        return {...line,revision:r.reviseLines,sku:x.sku,qty:+x.quantity,pack:x.unitsPerCarton,boxes:x.cartons}
+       })
+       db.lines=db.lines.filter(l=>l.ticket!==r.id).concat(renewed);changed=true
+      }
       if(has(r.id)||!items.length||!r.store||items.some(x=>!x.sku||!(Number(x.quantity)>0)))continue;
-      for(const x of items)db.lines.push(newLine({ticket:r.id,sku:x.sku,store:r.store,date:r.orderDate||today(),batch:r.masterId||r.orderDate||today(),warehouse:"墨西哥海外仓",qty:Number(x.quantity),ship:x.platformShipmentNo||(items.length===1?r.platformShipmentNo||"":""),pack:x.unitsPerCarton,boxes:x.cartons}));
+      for(const x of items)db.lines.push(newLine({revision:r.reviseLines,ticket:r.id,sku:x.sku,store:r.store,date:r.orderDate||today(),batch:r.masterId||r.orderDate||today(),warehouse:"墨西哥海外仓",qty:Number(x.quantity),ship:x.platformShipmentNo||(items.length===1?r.platformShipmentNo||"":""),pack:x.unitsPerCarton,boxes:x.cartons}));
       if(r.paidDate)db.payments[r.id]={date:r.paidDate,amount:r.fee};
       changed=true;
     }
@@ -245,10 +267,10 @@
   }
   function detail(r){
     const lines=db.lines.filter(l=>l.ticket===r.id),items=lines.length?lines:(r.declarationItems||[]);
-    const q=total(items,x=>x.qty??x.quantity);
+    const q=total(items,x=>x.qty??x.quantity);const unit=x=>r.declarationItems?.find(d=>d.sku===x.sku)?.unitFee??(q&&r.costTotal!=null?r.costTotal/q:null);
     open(shipmentDisplayNo(r)+" · "+r.provider,note("客户单号 "+(r.customerOrderNo||"—")+"　总 Shipment ID "+(r.masterId||"—"))+
       table(["下单","送货代","启运","到港","海外仓到货","应付"],[tr([r.orderDate,r.warehouseDate,r.departureDate,r.portArrivalDate,r.overseasArrivalDate,money(r.costTotal)].map(v=>h(v||"—")))])+
-      table(["SKU","店铺","件数","单件分摊","分摊总额","已入库","实际送仓"],items.map(x=>tr([x.id?item(x):photo({...x,ticket:r.id})+h(x.sku),h(x.store||r.store),x.qty??x.quantity,money(q&&r.costTotal!=null?r.costTotal/q:null),money(q&&r.costTotal!=null?r.costTotal*(x.qty??x.quantity)/q:null),x.id?received(x):"—",x.id?sent(x):"—"])))+btn("编辑货件","edit",r.id,"plain")+(r.overseasArrivalDate?btn("登记入库","ticket-receive",r.id):""));
+      table(["SKU","店铺","件数","单件分摊","分摊总额","已入库","实际送仓"],items.map(x=>tr([x.id?item(x):photo({...x,ticket:r.id})+h(x.sku),h(x.store||r.store),x.qty??x.quantity,money(unit(x)),money(unit(x)==null?null:unit(x)*(x.qty??x.quantity)),x.id?received(x):"—",x.id?sent(x):"—"])))+btn("编辑货件","edit",r.id,"plain")+(r.overseasArrivalDate?btn("登记入库","ticket-receive",r.id):""));
   }
   function trace(l){
     const g=group(l);

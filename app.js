@@ -312,7 +312,7 @@ function skuCostRows(rows, sku) {
       if (item.quantity > 0) runningQuantity += Number(item.quantity);
       const cents = total == null || !(item.quantity > 0) ? null
         : Math.round(total * runningQuantity / quantity) - Math.round(total * previous / quantity);
-      return { shipment, item, cents, unitCost: total == null || !(item.quantity > 0) ? null : shipment.costTotal / quantity };
+      if(item.unitFee!=null)return {shipment,item,cents:Math.round(item.unitFee*item.quantity*100),unitCost:item.unitFee};return { shipment, item, cents, unitCost: total == null || !(item.quantity > 0) ? null : shipment.costTotal / quantity };
     }).filter(row => !sku || row.item.sku === sku);
   }).sort((a, b) => a.item.sku.localeCompare(b.item.sku) ||
     (b.shipment.orderDate || "").localeCompare(a.shipment.orderDate || ""));
@@ -349,11 +349,11 @@ function renderAll() {
 
   const priority = [...rows].sort((a, b) => ((b.status === "delayed" ? 3 : b.status === "risk" ? 2 : 0) * 1000 + (b.costTotal || 0) / 100) - ((a.status === "delayed" ? 3 : a.status === "risk" ? 2 : 0) * 1000 + (a.costTotal || 0) / 100)).slice(0, 8);
   renderTable("#priority-table", shipmentHeaders, priority);
-  renderTable("#tracking-table", [{label:"选择",render:r=>'<input type="checkbox" class="flow-check" aria-label="选择货件" value="'+escapeHtml(r.id)+'">'}, ...shipmentHeaders].concat([
+  renderTable("#tracking-table", [{label:"选择",render:r=>'<input type="checkbox" class="flow-check" aria-label="选择货件" value="'+escapeHtml(r.id)+'">'}, ...shipmentHeaders.slice(0,-1),{label:"SKU / 图片",render:r=>trackingProducts(r,false)},shipmentHeaders.at(-1),{label:"总数量",render:r=>r.quantity??r.cost?.qty??"—"},{label:"SKU 分摊费用",render:r=>trackingProducts(r,true)}].concat([
     { label: "备注", render: remarkCell },
-    { label: "操作", render: (r) => (r.overseasArrivalDate?`<button type="button" data-flow="ticket-receive" data-key="${escapeHtml(r.id)}">登记入库</button>`:"")+`<button class="danger-link-btn" type="button" data-delete-id="${r.id}" data-delete-no="${escapeHtml(shipmentDisplayNo(r))}">删除</button>` },
+    { label: "操作", render: (r) => (r.overseasArrivalDate?`<button type="button" class="ship-action" data-flow="ticket-receive" data-key="${escapeHtml(r.id)}">登记入库</button>`:"")+`<button type="button" class="ship-action" data-edit-id="${escapeHtml(r.id)}">编辑</button><button class="danger-link-btn" type="button" data-delete-id="${r.id}" data-delete-no="${escapeHtml(shipmentDisplayNo(r))}">删除</button>` },
   ]), rows);
-  bindDeleteButtons();
+  trackingPhotos();bindDeleteButtons();
   window.flow?.render();
 
   renderSkuCosts(allocations);
@@ -432,7 +432,7 @@ function formValues() {
   const data = formDataObject();
   const existing = data.recordId && rawShipments().find((row) => row.id === data.recordId);
   return {
-    ...(existing?.declarationItems ? { declarationItems: existing.declarationItems } : {}),
+    ...existing, declarationItems: declarations.get().length?declarations.get():undefined,
     id: data.recordId || `custom-${Date.now()}`,
     orderDate: data.orderDate,
     masterId: data.masterId.trim(),
@@ -524,41 +524,144 @@ function shipmentDisplayNo(row) {
 
 const declarationImageUrls = [];
 
-function showDeclarationItems(items = [], shipmentId) {
-  const panel = $("#linked-shipment-items");
-  if (!panel) return;
-  panel.hidden = !items.length;
-  for (const url of declarationImageUrls.splice(0)) URL.revokeObjectURL(url);
-  const imageCells = [];
-  const rows = items.map((item) => {
-    const row = document.createElement("tr");
-    row.insertCell().textContent = item.sku;
-    const imageCell = row.insertCell();
-    imageCell.textContent = "-";
-    imageCells.push(imageCell);
-    for (const value of [item.name, item.cartons, item.unitsPerCarton, item.quantity]) {
-      row.insertCell().textContent = value;
-    }
-    row.insertCell().className = "sku-unit-fee";
-    row.insertCell().textContent = item.orderNo || "-";
-    return row;
-  });
-  panel.querySelector("tbody").replaceChildren(...rows);
-  if (!items.length) return;
-  shipmentImageStore(shipmentId).then((images) => images ?? readCatalogImages(items.map(item => item.sku))).then((images) => {
-    imageCells.forEach((cell, index) => {
-      const sku = items[index].sku;
-      if (!cell.isConnected || !(images[sku] instanceof Blob)) return;
-      const image = document.createElement("img");
-      image.className = "product-thumbnail";
-      image.alt = `${sku} 图片`;
-      image.src = URL.createObjectURL(images[sku]);
-      declarationImageUrls.push(image.src);
-      cell.replaceChildren(image);
-    });
-  }).catch(() => {});
+function declarationEditor(){
+ const panel=$('#linked-shipment-items'), form=$('#shipment-form'), fields=form.elements, body=panel.querySelector('tbody')
+ const h=x=>escapeHtml(String(x??'')), btn=(a,t)=>'<button type="button" class="ship-action" data-act="'+a+'">'+t+'</button>'
+ panel.querySelector('.section-title').insertAdjacentHTML('beforeend',btn('add','＋ 添加 SKU'))
+ panel.querySelector('thead tr').insertAdjacentHTML('afterbegin','<th>产品表</th>')
+ panel.querySelector('thead tr').insertAdjacentHTML('beforeend','<th>操作</th>')
+ panel.querySelectorAll('th')[7].textContent='单件分摊（元）';panel.querySelectorAll('th')[7].insertAdjacentHTML('afterend','<th>SKU 分摊费（元）</th>')
+ const dlg=document.createElement('dialog')
+ dlg.id='sku-picker'
+ dlg.innerHTML='<header><strong>从产品表选择 SKU</strong>'+btn('close','关闭')+'</header><input type="search" placeholder="搜索 SKU 或品名"><div></div>'
+ document.body.append(dlg)
+ const search=dlg.querySelector('input'),list=dlg.querySelector('div')
+ let rows=[],ticket='',target,products=[],pending=0
+ function catalog(){return new Promise((resolve,reject)=>{
+  const q=indexedDB.open(productCatalogDatabaseName)
+  q.onupgradeneeded=()=>q.transaction.abort()
+  q.onerror=()=>q.error.name==='AbortError'?resolve([]):reject(q.error)
+  q.onsuccess=()=>{const db=q.result
+   if(!db.objectStoreNames.contains('products')){db.close();resolve([]);return}
+   const req=db.transaction('products').objectStore('products').getAll()
+   req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);db.close()
+  }
+ })}
+ function picture(el,blob,custom){
+  el.replaceChildren()
+  if(!custom&&!(blob instanceof Blob)){el.textContent='＋';return}
+  const img=new Image();img.alt='SKU 图片';img.width=36;img.height=36
+  img.src=custom||URL.createObjectURL(blob)
+  if(!custom)img.onload=img.onerror=()=>URL.revokeObjectURL(img.src)
+  el.append(img)
+ }
+ function options(){
+  list.replaceChildren()
+  products.forEach((x,i)=>{
+   if(!keyOf(x.sku+' '+x.name).includes(keyOf(search.value)))return
+   const b=document.createElement('button');b.type='button';b.dataset.index=i
+   picture(b,x.image);b.append(document.createTextNode(x.sku+'  ·  '+(x.name||'')));list.append(b)
+  })
+  if(!list.children.length)list.textContent='暂无匹配商品，可直接手填 SKU'
+ }
+ search.oninput=options
+ dlg.onclick=e=>{
+  const b=e.target.closest('button');if(!b)return
+  if(b.dataset.index!=null){
+   const x=products[b.dataset.index]
+   Object.assign(rows[target],{sku:x.sku,name:x.name||'',manualImage:''})
+   draw()
+  }
+  dlg.close()
+ }
+ function draw(){
+  body.innerHTML=rows.map((x,i)=>{
+   const input=(k,label,num=false)=>'<td><input aria-label="'+label+'" data-col="'+k+'" value="'+h(x[k])+'" '+(num?'type="number" min="'+(k==='quantity'?1:0)+'" step="'+(['allocation','unitFee'].includes(k)?'any':1)+'"':'')+(['sku','quantity'].includes(k)?' required':'')+'></td>'
+   return '<tr><td>'+btn('pick','选择')+'</td>'+input('sku','SKU')+'<td><button type="button" title="上传或替换图片" data-act="photo"></button><input hidden type="file" accept="image/*">'+(x.manualImage?btn('restore','还原'):'')+'</td>'+input('name','品名')+input('cartons','箱数',true)+input('unitsPerCarton','件/箱',true)+input('quantity','总件数',true)+input('unitFee','SKU 分摊费',true)+input('allocation','SKU 分摊费合计',true)+input('orderNo','报关订单号')+'<td>'+btn('remove','移除')+'</td></tr>'
+  }).join('')
+  const cells=[...body.querySelectorAll('[data-act=photo]')]
+  const codes=rows.map(x=>x.sku).filter(Boolean)
+  cells.forEach((c,i)=>picture(c,null,rows[i].manualImage))
+  if(codes.length)Promise.all([readCatalogImages(codes).catch(()=>null),ticket?shipmentImageStore(ticket).catch(()=>null):null]).then(([cat,old])=>cells.forEach((c,i)=>{
+   if(c.isConnected)picture(c,cat?.[rows[i].sku]||old?.[rows[i].sku],rows[i].manualImage)
+  }))
+  totals()
+ }
+ function totals(){
+  if(rows.length){
+   fields.quantity.value=sum(rows.map(x=>x.quantity))
+   if(rows.some(x=>x.cartons!=null))fields.pieces.value=sum(rows.map(x=>x.cartons))
+  }
+  const auto=fields.fee.value!==''&&+fields.quantity.value?Number((+fields.fee.value/+fields.quantity.value).toFixed(6)):''
+  let cumulative=0;const cents=Math.round(+fields.fee.value*100);body.querySelectorAll('[data-col=unitFee]').forEach((el,i)=>{const x=rows[i],q=+x.quantity||0,prev=cumulative;cumulative+=q;const total=el.closest('tr').querySelector('[data-col=allocation]');if(x.allocation!=null)x.unitFee=q?x.allocation/q:null;if(document.activeElement!==el)el.value=x.unitFee??auto;if(document.activeElement!==total)total.value=x.allocation??(x.unitFee!=null?+(x.unitFee*q).toFixed(2):auto===''?'':(Math.round(cents*cumulative/+fields.quantity.value)-Math.round(cents*prev/+fields.quantity.value))/100);el.title='留空恢复按总数量自动分摊'})
+ }
+ panel.onclick=async e=>{
+  const b=e.target.closest('button[data-act]');if(!b)return
+  const i=b.closest('tr')?.sectionRowIndex
+  switch(b.dataset.act){
+   case 'add':rows.push({sku:'',quantity:rows.length?1:+fields.quantity.value||1});draw();body.lastElementChild.querySelector('input').focus();break
+   case 'remove':rows.splice(i,1);if(!rows.length){fields.quantity.value='';fields.pieces.value=''}draw();break
+   case 'restore':delete rows[i].manualImage;draw();break
+   case 'photo':b.nextElementSibling.click();break
+   case 'pick':target=i;search.value='';list.textContent='正在读取产品表…';dlg.showModal();search.focus()
+    try{products=await catalog();options()}catch{list.textContent='产品表读取失败，请重试'}break
+  }
+ }
+ panel.oninput=e=>{
+  const el=e.target,k=el.dataset.col;if(!k)return
+  const x=rows[el.closest('tr').sectionRowIndex]
+  x[k]=el.type==='number'?(el.value===''?null:+el.value):el.value
+  if(k==='unitFee')delete x.allocation;if(k==='allocation')delete x.unitFee;if(k==='sku'){delete x.manualImage;el.setCustomValidity(el.value.trim()?'':'请填写 SKU')}
+  if(['cartons','unitsPerCarton'].includes(k)&&x.cartons&&x.unitsPerCarton)
+   el.closest('tr').querySelector('[data-col=quantity]').value=x.quantity=x.cartons*x.unitsPerCarton
+  if(k==="cartons"&&rows.every(x=>x.cartons==null))fields.pieces.value=""
+  totals()
+ }
+ panel.onchange=async e=>{
+  const el=e.target,x=rows[el.closest('tr')?.sectionRowIndex]
+  if(!x)return
+  if(['unitFee','allocation'].includes(el.dataset.col))setTimeout(totals,0)
+  if(el.dataset.col==='sku'){
+   x.sku=x.sku.trim();const sku=x.sku
+   try{const match=(await catalog()).find(y=>keyOf(y.sku)===keyOf(sku));if(x.sku===sku&&match){x.name=match.name}}catch{}
+   if(el.isConnected&&x.sku===sku){el.value=x.sku;const tr=el.closest("tr");tr.querySelector("[data-col=name]").value=x.name||"";const imgs=await readCatalogImages([x.sku]).catch(()=>({}));if(el.isConnected&&el.value===x.sku)picture(tr.querySelector("[data-act=photo]"),imgs[x.sku])}
+  }
+  if(el.files?.[0]){
+   pending++
+   try{const im=await createImageBitmap(el.files[0]),c=document.createElement('canvas'),scale=Math.min(1,240/Math.max(im.width,im.height))
+    c.width=Math.max(1,im.width*scale);c.height=Math.max(1,im.height*scale);c.getContext('2d').drawImage(im,0,0,c.width,c.height);im.close()
+    x.manualImage=c.toDataURL('image/webp',.84);if(rows.includes(x))draw()
+   }catch{alert('图片无法读取，请更换图片')}finally{pending--}
+  }
+ }
+ form.addEventListener('input',e=>{
+  if(['quotedCbmRate','volume','billedVolume'].includes(e.target.name)){
+   const volume=fields.billedVolume.value||fields.volume.value
+   if(volume&&fields.quotedCbmRate.value!=='')fields.fee.value=(volume*fields.quotedCbmRate.value).toFixed(2)
+  }
+  totals()
+ })
+ form.addEventListener('submit',e=>{if(pending){e.preventDefault();e.stopImmediatePropagation();alert('请等待图片处理完成')}else totals()},true)
+ return {refresh:totals,show(items=[],id){ticket=id;rows=(items||[]).map((x,i)=>({...x,editIndex:i}));panel.hidden=false;draw()},get:()=>rows.map(x=>({...x,sku:x.sku.trim()}))}
 }
-
+function trackingProducts(r,fees){
+ return (r.declarationItems||[]).map(x=>{
+  const val=x.unitFee??r.avgCost
+  return '<div class="ship-product">'+(fees?(val==null?'—':fmtMoney(x.allocation??val*x.quantity)+' · '+fmtMoney(val)+'/件'):'<span data-code="'+escapeHtml(x.sku)+'" data-id="'+escapeHtml(r.id)+'">'+(x.manualImage?.startsWith('data:image/')?'<img src="'+escapeHtml(x.manualImage)+'">':'')+'</span>'+escapeHtml(x.sku))+'</div>'
+ }).join('')||'—'
+}
+async function trackingPhotos(){
+ const cells=[...document.querySelectorAll('#tracking-table [data-code]:empty')]
+ if(!cells.length)return
+ const images=await readCatalogImages([...new Set(cells.map(c=>c.dataset.code))]).catch(()=>({})),cache=new Map()
+ for(const c of cells){
+  const {code,id}=c.dataset
+  if(!images[code]&&!cache.has(id))cache.set(id,await shipmentImageStore(id).catch(()=>null))
+  const blob=images[code]||cache.get(id)?.[code]
+  if(c.isConnected&&blob instanceof Blob){const img=new Image();img.src=URL.createObjectURL(blob);img.onload=img.onerror=()=>URL.revokeObjectURL(img.src);c.append(img)}
+ }
+}
+const declarations=window.erpShipmentEditor=declarationEditor();function showDeclarationItems(...args){declarations.show(...args)}
 function setupInlineClearButtons() {
   document.querySelectorAll("#shipment-form label > input:not([type='hidden']), #shipment-form label > select, #shipment-form label > textarea").forEach((field) => {
     if (field.closest(".date-control") || field.closest(".inline-clear")) return;
@@ -764,7 +867,7 @@ $("#shipment-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const next = formValues();
   if (window.flow && !window.flow.validate(next)) return;
-  saveRecord(next);
+  try{saveRecord(next)}catch(e){alert("保存失败，请检查存储空间："+e.message);return}
   resetEditMode();
   initFilters();
   renderAll();

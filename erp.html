@@ -264,6 +264,27 @@ html body .sidebar .nav .nav-btn:focus-visible{outline:2px solid #749ee5;outline
 .sidebar [data-view="warehouse"]{--menu-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.75%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M2%2021V8l10-5%2010%205v13z%20M6%2021V11h12v10%20M6%2014h12%20M6%2017h12%22%2F%3E%3C%2Fsvg%3E")}
 .sidebar [data-view="shop-admin"]{--menu-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.75%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%209l2-6h14l2%206%20M3%209a3%203%200%200%200%206%200%203%203%200%200%200%206%200%203%203%200%200%200%206%200%20M5%2012v9h14v-9%20M10%2021v-5h4v5%22%2F%3E%3C%2Fsvg%3E")}
 
+</style><style id="erp-shipment-v123">
+#sku-picker{border:1px solid #d5deeb;border-radius:14px;padding:20px;width:min(510px,90vw);color:#223856}
+#sku-picker::backdrop{background:#10244055}
+#sku-picker header,.ship-product,#sku-picker div button{display:flex;align-items:center;gap:10px}
+#sku-picker header{justify-content:space-between}
+#sku-picker input{width:100%;margin:14px 0;padding:10px;border:1px solid #ccd6e6;border-radius:7px}
+#sku-picker div{max-height:50vh;overflow:auto}
+#sku-picker div button{width:100%;background:white;border:0;border-bottom:1px solid #eef2f8;padding:9px;color:#243853;cursor:pointer}
+#sku-picker div button:hover{background:#edf5ff}
+html body :is(#tracking-table,#linked-shipment-items,#sku-picker) button.ship-action{color:#155cc2!important;background:transparent!important;border:none!important;box-shadow:none!important;padding:4px!important;cursor:pointer;font-size:13px}
+html body button.ship-action:hover{text-decoration:underline}
+#linked-shipment-items .section-title{display:flex;align-items:center;justify-content:space-between}
+#linked-shipment-items .table-wrap{overflow:auto}
+html body #linked-shipment-items table{min-width:970px!important;width:100%}
+html body #linked-shipment-items td input[data-col]{display:block;width:100%;min-width:65px;padding:7px;border:1px solid #d5deeb;border-radius:6px;text-align:center;background:white}
+#linked-shipment-items input[type=file]{display:none}
+#linked-shipment-items [data-act=photo]{border:1px dashed #bbcee5;background:#f6f9fe;min-width:40px;min-height:40px;border-radius:6px;cursor:pointer}
+#linked-shipment-items [data-col=sku],#linked-shipment-items [data-col=name],#linked-shipment-items [data-col=orderNo]{min-width:115px!important}
+.ship-product{justify-content:center;height:42px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ship-product span,.ship-product img{display:block;width:36px;height:36px;object-fit:contain;border-radius:5px;background:#f3f6fa}
+#tracking-table td:last-child{white-space:nowrap}
 </style></head>
 <body>
 
@@ -668,9 +689,9 @@ html body .sidebar .nav .nav-btn:focus-visible{outline:2px solid #749ee5;outline
 
   <!-- 物流系统JS（不修改）-->
   <script src="./shipment-data.js?v=release121"></script>
-  <script src="./app.js?v=release121"></script>
+  <script src="./app.js?v=release123"></script>
   <!-- 统一适配层 -->
-  <script src="./logistics-flow.js?v=release121"></script>
+  <script src="./logistics-flow.js?v=release123"></script>
   <script id="erp-selection-ui">
 function screenPool(x,params={}){
  const r=x.snapshot||{},n=(k,d)=>x[k]??params[k]??d
@@ -1567,11 +1588,6 @@ function wirePoolDossier(root,x,params,data,esc,fmt,pct,tab){
  const hint=document.createElement('small')
  hint.className='fee-info'
  fields.fee.closest('label').append(hint)
- const unit=panel.querySelectorAll('th')[6]
- unit.textContent='单件分摊（元）'
- const total=document.createElement('th')
- total.textContent='SKU 分摊费（元）'
- unit.after(total)
  const price=r=>{
    const v=Number(r.billedVolume)>0?r.billedVolume:r.volume
    if(!(Number(v)>0)||r.quotedCbmRate==null||r.quotedCbmRate===''||!(Number(r.quotedCbmRate)>=0))return null
@@ -1650,40 +1666,14 @@ function wirePoolDossier(root,x,params,data,esc,fmt,pct,tab){
    }catch{}
    return out
  }
- let items=[],auto=false
- const show=showDeclarationItems
- showDeclarationItems=function(list=[],id){
-   items=list||[]
-   show(items,id)
-   const rows=[...panel.querySelectorAll('tbody tr')]
-   rows.forEach(row=>row.insertCell(7).className='sku-total')
-   if(!items.length)return
-   Promise.all([shipmentImageStore(id).catch(()=>null),readCatalogImages(items.map(i=>i.sku))]).then(([saved,images])=>{
-     rows.forEach((row,i)=>{
-       const sku=list[i].sku,blob=images[sku],cell=row.cells[1]
-       if(!cell.isConnected||saved?.[sku] instanceof Blob||!(blob instanceof Blob)||cell.querySelector('img'))return
-       const img=new Image()
-       img.alt=sku+' 图片';img.className='product-thumbnail';img.src=URL.createObjectURL(blob)
-       declarationImageUrls.push(img.src);cell.replaceChildren(img)
-     })
-   })
- }
+ let auto=false
  function update(reprice=false){
    const data=formDataObject(),fee=price(data),input=fields.fee
    if(reprice&&fee!==null){input.value=fee.toFixed(2);auto=true}
    if(reprice&&fee===null&&auto){input.value='';auto=false}
    const value=input.value===''?null:Number(input.value)
    hint.textContent=fee===null?'体积 × 每方报价，可手填费用':(Number(data.billedVolume)>0?'账单方数':'体积')+' × 每方报价 = ¥'+fee.toFixed(2)+(value!==fee?'（手填优先）':'')
-   const qty=items.reduce((n,x)=>n+Number(x.quantity||0),0)
-   if(!qty)return
-   const cents=Math.round(value*100)
-   let running=0
-   panel.querySelectorAll('tbody tr').forEach((row,i)=>{
-     const q=Number(items[i]?.quantity||0),prev=running
-     running+=q
-     row.cells[6].textContent=value==null||!q?'—':(value/qty).toFixed(2)
-     row.cells[7].textContent=value==null||!q?'—':((Math.round(cents*running/qty)-Math.round(cents*prev/qty))/100).toFixed(2)
-   })
+   window.erpShipmentEditor.refresh()
  }
  const fill=fillForm
  fillForm=function(r){
